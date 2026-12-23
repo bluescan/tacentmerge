@@ -1,0 +1,40 @@
+# Every directory with the name.
+.vs/
+build*/
+
+# Ignore specific directories.
+# This Images folder is fetched from tacentfixtures.
+/FolderToIgnore/
+
+# Local sparse-clone cache used by CMakeModules/FetchContent_Sparse.cmake.
+.fetch-sparse-cache/
+
+# Filetypes in directories.
+
+# Specific Files.
+.vscode/settings.json
+.vscode/c_cpp_properties.json
+
+# Filetypes to ignore everywhere.
+*.log
+*.tlog
+*.obj
+*.o
+*.cpp.o
+*.cpp.o.d
+*.suo
+*.db
+*.db-shm
+*.db-wal
+*.exp
+*.iobj
+*.ipdb
+*.tags
+*.session
+*.c.o
+*.cxx.o
+*.zip
+*.snap
+
+# Specific filetypes that have exceptions here or in subdirs.
+*.vcxproj.user
