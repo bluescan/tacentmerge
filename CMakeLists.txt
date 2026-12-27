@@ -151,6 +151,7 @@ target_link_libraries(
 		$<$<PLATFORM_ID:Windows>:comdlg32.lib>
 		$<$<PLATFORM_ID:Windows>:ole32.lib>
 		$<$<PLATFORM_ID:Windows>:advapi32.lib>
+		$<$<PLATFORM_ID:Windows>:dwmapi.lib>
 )
 
 # Install

@@ -5,6 +5,7 @@
 #endif
 #include <Foundation/tString.h>
 #include "MergeView.h"
+#include "Theme.h"
 
 // All operational data is UTF-8 (tString). Wide chars appear only at Win32 boundaries.
 struct AppConfig
@@ -17,6 +18,7 @@ struct AppConfig
   tString textRemote, textCommon, textLocal;
   tString outputResult;       // --outputresult; empty means write fileLocal.
   tString fontName = "ProggyVector";
+  Theme::Mode theme = Theme::Dark; // --theme (dark is the default)
 };
 
 class App
@@ -28,6 +30,8 @@ public:
     IDM_FILE_EXIT,
     IDM_VIEW_COLLAPSE,
     IDM_VIEW_EXPAND,
+    IDM_VIEW_DARK,
+    IDM_VIEW_LIGHT,
     IDM_MERGE_AUTOMERGE,
     IDM_MERGE_FLIP,
     IDM_HELP_ABOUT,
@@ -54,6 +58,7 @@ private:
   void BuildMenu();
   void BuildButtons();
   void RefreshUi();
+  void SetTheme(Theme::Mode mode);
   void Commit();
   bool ConfirmUnsaved();
   void DoAutoMerge();
@@ -64,6 +69,7 @@ private:
   WinHwnd hwnd_ = nullptr;
   WinHInstance hInst_ = nullptr;
   AppConfig cfg_;
+  Theme::Mode themeMode_ = Theme::Dark;
   MergeView* view_ = nullptr;
   tString initialResult_;
   WinHwnd btnAutoMerge_ = nullptr;

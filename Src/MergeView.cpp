@@ -33,14 +33,17 @@ namespace
     if (src < 0 || src >= p.srcToDisp.GetNumElements()) return -1;
     return p.srcToDisp[src];
   }
+
+  // tColour4b (sRGB 0-255) -> Win32 COLORREF.
+  static WinColorRef CRef(tColour4b const& c) { return RGB(c.R, c.G, c.B); }
 }
 
-MergeView::MergeView(WinHwnd parent, tString const& fontName,
+MergeView::MergeView(WinHwnd parent, tString const& fontName, Theme::Mode theme,
                      tString const& remotePath, tString const& remoteText,
                      tString const& commonPath, tString const& commonText,
                      tString const& localPath, tString const& localText,
                      int mode, bool resultPanel)
-  : parent_(parent), fontName_(fontName), mode_(mode), resultPanel_(resultPanel)
+  : parent_(parent), fontName_(fontName), themeMode_(theme), mode_(mode), resultPanel_(resultPanel)
 {
   textRemote_ = remoteText;
   textCommon_ = commonText;
@@ -114,11 +117,24 @@ void MergeView::ApplyThemeTo(WinHwnd h, tString const& path)
 {
   if (!h) return;
   Editor::SetLexer(h, Theme::LexerForFile(path));
-  Theme::ApplyTheme(h, fontName_);
+  Theme::ApplyTheme(h, fontName_, themeMode_);
   Editor::SetTabWidth(h, 4);
-  // Style 10: placeholder (collapsed hunk) styling.
-  Editor::Send(h, M::StyleSetFore, 10, RGB(150, 150, 155));
-  Editor::Send(h, M::StyleSetBack, 10, RGB(240, 240, 244));
+}
+
+void MergeView::ApplyThemeToAll()
+{
+  if (remote_.hwnd) ApplyThemeTo(remote_.hwnd, remote_.path);
+  if (common_.hwnd) ApplyThemeTo(common_.hwnd, common_.path);
+  if (local_.hwnd)  ApplyThemeTo(local_.hwnd,  local_.path);
+  if (result_.hwnd) ApplyThemeTo(result_.hwnd, result_.path);
+}
+
+void MergeView::SetTheme(Theme::Mode theme)
+{
+  if (themeMode_ == theme) return;
+  themeMode_ = theme;
+  ApplyThemeToAll();
+  if (parent_) InvalidateRect(parent_, nullptr, false); // repaint strips with new colours
 }
 
 void MergeView::RebuildDiff()
@@ -329,9 +345,10 @@ void MergeView::DrawStrips()
   HDC dc = GetDC(parent_);
   if (!dc) return;
 
-  HBRUSH neutral = CreateSolidBrush(RGB(236, 238, 242));
-  HBRUSH red = CreateSolidBrush(RGB(245, 165, 165));
-  HBRUSH green = CreateSolidBrush(RGB(150, 215, 150));
+  Theme::Colours const& c = Theme::Table(themeMode_);
+  HBRUSH neutral = CreateSolidBrush(CRef(c.stripNeutral));
+  HBRUSH red = CreateSolidBrush(CRef(c.stripRed));
+  HBRUSH green = CreateSolidBrush(CRef(c.stripGreen));
 
   for (int i = 1; i < n - 1; i++)
   {
@@ -359,9 +376,10 @@ void MergeView::DrawSideStrip(HDC dc, MvPanel side, WinRect const& gap)
   WinHwnd h = P.hwnd;
   if (!h) return;
 
-  HBRUSH neutral = CreateSolidBrush(RGB(236, 238, 242));
-  HBRUSH red = CreateSolidBrush(RGB(245, 165, 165));
-  HBRUSH green = CreateSolidBrush(RGB(150, 215, 150));
+  Theme::Colours const& c = Theme::Table(themeMode_);
+  HBRUSH neutral = CreateSolidBrush(CRef(c.stripNeutral));
+  HBRUSH red = CreateSolidBrush(CRef(c.stripRed));
+  HBRUSH green = CreateSolidBrush(CRef(c.stripGreen));
 
   int lineH = int(Editor::Send(h, M::TextHeight)) + 1;
 

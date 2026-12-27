@@ -119,6 +119,10 @@ LRESULT CALLBACK App::WndProc(WinHwnd hwnd, UINT msg, WinWParam w, WinLParam l)
             app->view_->ExpandPanel(MvPanel::Local);
           }
           return 0;
+        case App::IDM_VIEW_DARK:
+          app->SetTheme(Theme::Dark); return 0;
+        case App::IDM_VIEW_LIGHT:
+          app->SetTheme(Theme::Light); return 0;
         case App::IDM_MERGE_AUTOMERGE: app->DoAutoMerge(); return 0;
         case App::IDM_MERGE_FLIP:      app->DoFlip(); return 0;
         case App::IDM_HELP_ABOUT:     app->ShowAbout(); return 0;
@@ -152,13 +156,16 @@ LRESULT CALLBACK App::BtnProc(WinHwnd hwnd, UINT msg, WinWParam w, WinLParam l)
 bool App::Launch(AppConfig const& cfg)
 {
   cfg_ = cfg;
+  themeMode_ = cfg.theme;
   sApp = this;
 
   WNDCLASSW wc {};
   wc.lpfnWndProc = &App::WndProc;
   wc.hInstance = hInst_;
   wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
-  wc.hbrBackground = reinterpret_cast<HBRUSH>(GetStockObject(WHITE_BRUSH));
+  wc.hbrBackground = (themeMode_ == Theme::Dark)
+    ? CreateSolidBrush(RGB(30, 30, 30))
+    : reinterpret_cast<HBRUSH>(GetStockObject(WHITE_BRUSH));
   wc.lpszClassName = reinterpret_cast<LPCWSTR>(L"TacMergeMain");
   RegisterClassW(&wc);
 
@@ -180,8 +187,9 @@ bool App::Launch(AppConfig const& cfg)
     nullptr);
   if (!hwnd_) return false;
   sHwnd = hwnd_;
+  Theme::ApplyTitleBar(hwnd_, themeMode_ == Theme::Dark);
 
-  view_ = new MergeView(hwnd_, cfg_.fontName,
+  view_ = new MergeView(hwnd_, cfg_.fontName, themeMode_,
                         cfg_.fileRemote, cfg_.textRemote,
                         cfg_.fileCommon, cfg_.textCommon,
                         cfg_.fileLocal, cfg_.textLocal,
@@ -213,6 +221,11 @@ void App::BuildMenu()
 
   AppendMenuW(view, MF_STRING, IDM_VIEW_COLLAPSE, L"Collapse panels");
   AppendMenuW(view, MF_STRING, IDM_VIEW_EXPAND, L"Expand panels");
+  AppendMenuW(view, MF_SEPARATOR, 0, nullptr);
+  AppendMenuW(view, MF_STRING, IDM_VIEW_DARK,  L"Dark theme");
+  AppendMenuW(view, MF_STRING, IDM_VIEW_LIGHT, L"Light theme");
+  CheckMenuItem(view, IDM_VIEW_DARK,  MF_BYCOMMAND | (themeMode_ == Theme::Dark  ? MF_CHECKED : MF_UNCHECKED));
+  CheckMenuItem(view, IDM_VIEW_LIGHT, MF_BYCOMMAND | (themeMode_ == Theme::Light ? MF_CHECKED : MF_UNCHECKED));
 
   AppendMenuW(merge, MF_STRING, IDM_MERGE_AUTOMERGE, L"Auto-merge...");
   AppendMenuW(merge, MF_STRING, IDM_MERGE_FLIP, L"Flip middle (base/result)");
@@ -269,6 +282,36 @@ void App::RefreshUi()
   if (btnCommit_) EnableWindow(btnCommit_, (view_ != nullptr) && view_->HasResult());
   if (btnFlip_ && view_ && view_->CanFlip())
     WideText(btnFlip_, view_->ShowingBase() ? tString("Show result") : tString("Show base"));
+}
+
+void App::SetTheme(Theme::Mode mode)
+{
+  if (themeMode_ == mode) return;
+  themeMode_ = mode;
+
+  // Re-style every editor panel and repaint the diff strips.
+  if (view_) view_->SetTheme(mode);
+
+  // Match the OS title bar to the theme (dark/light non-client area).
+  if (hwnd_)
+  {
+    Theme::ApplyTitleBar(hwnd_, mode == Theme::Dark);
+    // The window-class background brush is fixed at creation; refresh the
+    // client area so it picks up the right colour.
+    InvalidateRect(hwnd_, nullptr, TRUE);
+
+    // Update the View menu checkmarks (File=0, View=1).
+    HMENU menu = GetMenu(hwnd_);
+    if (menu)
+    {
+      HMENU view = GetSubMenu(menu, 1);
+      if (view)
+      {
+        CheckMenuItem(view, IDM_VIEW_DARK,  MF_BYCOMMAND | (mode == Theme::Dark  ? MF_CHECKED : MF_UNCHECKED));
+        CheckMenuItem(view, IDM_VIEW_LIGHT, MF_BYCOMMAND | (mode == Theme::Light ? MF_CHECKED : MF_UNCHECKED));
+      }
+    }
+  }
 }
 
 tString AppTempPathFor(tString const& target)
@@ -387,6 +430,7 @@ void App::ShowHelp()
     "  -o, --outputresult <file>  Write the result to <file> on commit instead of\n"
     "                             fileLocal (all inputs are left unmodified).\n"
     "  -f, --font <name>          Use an installed monospaced font (default ProggyVector).\n"
+    "  -t, --theme <light|dark>   Colour theme (default dark).\n"
     "  -h, --help                 Show this help.\n"
     "\n"
     "Committing/Resolving writes the merge result to fileLocal (or the\n"

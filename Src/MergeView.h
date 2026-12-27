@@ -6,6 +6,7 @@
 #include <Foundation/tString.h>
 #include <Foundation/tArray.h>
 #include "Diff.h"
+#include "Theme.h"
 
 // Which logical panel a window belongs to.
 enum class MvPanel { Remote, Common, Local, Result };
@@ -28,7 +29,7 @@ struct MvPanelState
 class MergeView
 {
 public:
-  MergeView(WinHwnd parent, tString const& fontName,
+  MergeView(WinHwnd parent, tString const& fontName, Theme::Mode theme,
             tString const& remotePath, tString const& remoteText,
             tString const& commonPath, tString const& commonText,
             tString const& localPath, tString const& localText,
@@ -36,6 +37,8 @@ public:
   ~MergeView();
 
   WinHwnd Parent() const { return parent_; }
+  void SetTheme(Theme::Mode theme);
+  Theme::Mode ThemeMode() const { return themeMode_; }
   void OnSize();
   void OnNotify(WinHwnd from, int code);
   void DrawStrips();
@@ -68,6 +71,7 @@ public:
 private:
   void BuildPanels();
   void ApplyThemeTo(WinHwnd h, tString const& path);
+  void ApplyThemeToAll();
   void DrawSideStrip(HDC dc, MvPanel side, WinRect const& gap);
   void RebuildDiff();
   void ExpandPanelCore(MvPanel p);
@@ -76,6 +80,7 @@ private:
 
   WinHwnd parent_ = nullptr;
   tString fontName_;
+  Theme::Mode themeMode_ = Theme::Dark;
   tString textRemote_, textCommon_, textLocal_; // Original input texts.
   int mode_ = 0;
   bool resultPanel_ = false;

@@ -1,6 +1,7 @@
 #include "Theme.h"
 #include "Editor.h"
 #include <windows.h>
+#include <dwmapi.h>
 #include <Scintilla.h>
 #include <ScintillaMessages.h>
 #include <SciLexer.h>
@@ -13,18 +14,69 @@ namespace Theme
 {
   namespace
   {
-    WinColorRef CBackground()       { return RGB(255, 255, 255); }
-    WinColorRef CText()             { return RGB(24, 26, 27); }
-    WinColorRef CCaret()            { return RGB(0, 102, 204); }
-    WinColorRef CSelection()        { return RGB(214, 229, 255); }
-    WinColorRef CMarginBackground() { return RGB(246, 246, 248); }
-    WinColorRef CMarginText()       { return RGB(140, 140, 145); }
-    WinColorRef CFoldLine()         { return RGB(200, 200, 205); }
-    WinColorRef CKeyword()          { return RGB(0, 70, 160); }
-    WinColorRef CString()           { return RGB(160, 60, 20); }
-    WinColorRef CComment()          { return RGB(110, 130, 110); }
-    WinColorRef CNumber()           { return RGB(140, 60, 140); }
-    WinColorRef CPreproc()          { return RGB(0, 110, 90); }
+    // VSCode-like Light table.
+    Colours const LightTable =
+    {
+      tColour4b(255, 255, 255),  // background
+      tColour4b(30, 30, 30),     // text
+      tColour4b(0, 102, 204),    // caret
+      tColour4b(173, 214, 255),  // selection
+      tColour4b(240, 240, 240),  // caretLine
+      tColour4b(246, 246, 248),  // marginBackground
+      tColour4b(140, 140, 145),  // marginText
+      tColour4b(200, 200, 205),  // foldLine
+      tColour4b(0, 70, 160),     // keyword
+      tColour4b(163, 21, 21),    // string
+      tColour4b(0, 128, 0),      // comment
+      tColour4b(9, 134, 88),     // number
+      tColour4b(128, 0, 128),    // preproc
+      tColour4b(30, 30, 30),     // operator
+      tColour4b(30, 30, 30),     // identifier
+      tColour4b(150, 150, 155),  // placeholderFore
+      tColour4b(240, 240, 244),  // placeholderBack
+      tColour4b(236, 238, 242),  // stripNeutral
+      tColour4b(245, 165, 165),  // stripRed
+      tColour4b(150, 215, 150),  // stripGreen
+    };
+
+    // VSCode-like Dark table (the default).
+    Colours const DarkTable =
+    {
+      tColour4b(30, 30, 30),     // background
+      tColour4b(220, 220, 220),  // text
+      tColour4b(242, 242, 242),  // caret
+      tColour4b(38, 79, 120),    // selection
+      tColour4b(45, 45, 48),     // caretLine
+      tColour4b(30, 30, 30),     // marginBackground
+      tColour4b(133, 133, 133),  // marginText
+      tColour4b(133, 133, 133),  // foldLine
+      tColour4b(86, 156, 214),   // keyword
+      tColour4b(206, 145, 120),  // string
+      tColour4b(106, 153, 85),   // comment
+      tColour4b(181, 206, 168),  // number
+      tColour4b(197, 134, 192),  // preproc
+      tColour4b(220, 220, 220),  // operator
+      tColour4b(220, 220, 220),  // identifier
+      tColour4b(180, 180, 185),  // placeholderFore
+      tColour4b(45, 45, 48),     // placeholderBack
+      tColour4b(50, 50, 55),     // stripNeutral
+      tColour4b(95, 52, 52),     // stripRed
+      tColour4b(45, 78, 45),     // stripGreen
+    };
+  }
+
+  Colours const& LightColours() { return LightTable; }
+  Colours const& DarkColours()  { return DarkTable; }
+  Colours const& Table(Mode m) { return (m == Light) ? LightTable : DarkTable; }
+
+  Mode DefaultMode() { return Dark; }
+
+  int ParseMode(tString const& name)
+  {
+    tString n = name.Lower();
+    if (n == tString("dark")  || n == tString("d"))   return Dark;
+    if (n == tString("light") || n == tString("l"))   return Light;
+    return -1;
   }
 
   int LexerForFile(tString const& fileName)
@@ -52,68 +104,91 @@ namespace Theme
     return SCLEX_NULL;
   }
 
-  static void SetStyle(WinHwnd h, int style, WinColorRef foreground, WinColorRef background)
+  static WinColorRef ToRef(tColour4b const& c) { return RGB(c.R, c.G, c.B); }
+
+  static void SetStyle(WinHwnd h, int style, tColour4b const& fore, tColour4b const& back)
   {
-    Editor::Send(h, M::StyleSetFore, style, foreground);
-    Editor::Send(h, M::StyleSetBack, style, background);
+    Editor::Send(h, M::StyleSetFore, style, ToRef(fore));
+    Editor::Send(h, M::StyleSetBack, style, ToRef(back));
   }
 
   static void SetFontOnStyles(WinHwnd h, tString const& fontName, int fontSize)
   {
-    for (int style = 0; style < 10; style++)
-    {
-      Editor::Send(h, M::StyleSetFont, style, reinterpret_cast<WinWParam>(reinterpret_cast<const void*>(fontName.Chz())));
-      Editor::Send(h, M::StyleSetSize, style, fontSize);
-    }
-    // Fold + line number margin styles.
-    for (int style = 28; style <= 34; style++)
+    // Font + size for the whole common style range: covers styles 0-9, the
+    // margin/fold styles 28-34, and every language style in between.
+    for (int style = 0; style <= 64; style++)
     {
       Editor::Send(h, M::StyleSetFont, style, reinterpret_cast<WinWParam>(reinterpret_cast<const void*>(fontName.Chz())));
       Editor::Send(h, M::StyleSetSize, style, fontSize);
     }
   }
 
-  void ApplyTheme(WinHwnd h, tString const& fontName, int fontSize)
+  void ApplyTheme(WinHwnd h, tString const& fontName, Mode mode, int fontSize)
   {
+    Colours const& c = Table(mode);
     SetFontOnStyles(h, fontName, fontSize);
 
-    // Default style.
-    SetStyle(h, 0, CText(), CBackground());
-    Editor::Send(h, M::StyleSetFont, 0, reinterpret_cast<WinWParam>(reinterpret_cast<const void*>(fontName.Chz())));
+    // Give EVERY style in the common range the theme's foreground + background.
+    // We set each style explicitly (rather than relying on StyleClearAll) because
+    // in this Scintilla build StyleClearAll (2050) resets styles to the factory
+    // WHITE background instead of copying style 0 across, which left the editor's
+    // background white in dark mode. Setting 0-64 here guarantees no white text
+    // background (or black-on-white text) survives, whatever lexer is in use.
+    for (int s = 0; s <= 64; s++)
+      SetStyle(h, s, c.text, c.background);
 
-    // Common language styles (best effort per lexer).
-    SetStyle(h, 1, CKeyword(), CBackground());     // Keyword
-    SetStyle(h, 2, CText(), CBackground());        // Comment (Python) / preproc (CPP)
-    SetStyle(h, 4, CString(), CBackground());      // String (CPP)
-    SetStyle(h, 5, CString(), CBackground());      // Character
-    SetStyle(h, 6, CComment(), CBackground());     // Number
-    SetStyle(h, 7, CPreproc(), CBackground());     // Preprocessor (CPP)
-    SetStyle(h, 8, CComment(), CBackground());     // Operator
-    SetStyle(h, 9, CNumber(), CBackground());      // Identifier
-    SetStyle(h, 12, CComment(), CBackground());    // Comment (CPP)
-    SetStyle(h, 18, CString(), CBackground());     // String (Python)
-    SetStyle(h, 19, CComment(), CBackground());    // Number (Python)
+    // Language-specific foreground colours (backgrounds already set above).
+    Editor::Send(h, M::StyleSetFore, 1,  ToRef(c.keyword));    // Keyword
+    Editor::Send(h, M::StyleSetFore, 2,  ToRef(c.comment));    // Comment (Python) / preproc (CPP)
+    Editor::Send(h, M::StyleSetFore, 4,  ToRef(c.string));     // String (CPP)
+    Editor::Send(h, M::StyleSetFore, 5,  ToRef(c.string));     // Character
+    Editor::Send(h, M::StyleSetFore, 6,  ToRef(c.number));     // Number
+    Editor::Send(h, M::StyleSetFore, 7,  ToRef(c.preproc));    // Preprocessor (CPP)
+    Editor::Send(h, M::StyleSetFore, 8,  ToRef(c.operator_));  // Operator
+    Editor::Send(h, M::StyleSetFore, 9,  ToRef(c.identifier)); // Identifier
+    Editor::Send(h, M::StyleSetFore, 12, ToRef(c.comment));    // Comment (CPP)
+    Editor::Send(h, M::StyleSetFore, 18, ToRef(c.string));     // String (Python)
+    Editor::Send(h, M::StyleSetFore, 19, ToRef(c.number));     // Number (Python)
+
+    // Placeholder (collapsed hunk) style.
+    Editor::Send(h, M::StyleSetFore, 10, ToRef(c.placeholderFore));
+    Editor::Send(h, M::StyleSetBack, 10, ToRef(c.placeholderBack));
 
     // Caret / selection.
-    Editor::Send(h, M::SetCaretFore, CCaret());
-    Editor::Send(h, M::SetSelBack, 1, CSelection());
-    Editor::Send(h, M::SetSelAlpha, 200);
-    Editor::Send(h, M::SetCaretLineBack, 1, RGB(240, 243, 250));
+    Editor::Send(h, M::SetCaretFore,     ToRef(c.caret));
+    Editor::Send(h, M::SetSelBack,       1, ToRef(c.selection));
+    Editor::Send(h, M::SetSelAlpha,      255);
+    Editor::Send(h, M::SetCaretLineBack, 1, ToRef(c.caretLine));
 
     // Line number margin.
-    Editor::Send(h, M::StyleSetFore, 34, CMarginText());
-    Editor::Send(h, M::StyleSetBack, 34, CMarginBackground());
+    Editor::Send(h, M::StyleSetFore, 34, ToRef(c.marginText));
+    Editor::Send(h, M::StyleSetBack, 34, ToRef(c.marginBackground));
 
     // Folding.
-    Editor::Send(h, M::SetFoldMarginColour, 1, CMarginBackground());
-    Editor::Send(h, M::SetFoldMarginHiColour, 1, CMarginBackground());
-    Editor::Send(h, M::StyleSetFore, 28, CMarginText());
-    Editor::Send(h, M::StyleSetBack, 28, CMarginBackground());
-    Editor::Send(h, M::StyleSetFore, 29, CMarginText());
-    Editor::Send(h, M::StyleSetBack, 29, CMarginBackground());
-    Editor::Send(h, M::StyleSetFore, 30, CMarginText());
-    Editor::Send(h, M::StyleSetBack, 30, CMarginBackground());
-    Editor::Send(h, M::StyleSetFore, 31, CMarginText());
-    Editor::Send(h, M::StyleSetBack, 31, CMarginBackground());
+    Editor::Send(h, M::SetFoldMarginColour,   1, ToRef(c.marginBackground));
+    Editor::Send(h, M::SetFoldMarginHiColour, 1, ToRef(c.marginBackground));
+    Editor::Send(h, M::StyleSetFore, 28, ToRef(c.marginText));
+    Editor::Send(h, M::StyleSetBack, 28, ToRef(c.marginBackground));
+    Editor::Send(h, M::StyleSetFore, 29, ToRef(c.marginText));
+    Editor::Send(h, M::StyleSetBack, 29, ToRef(c.marginBackground));
+    Editor::Send(h, M::StyleSetFore, 30, ToRef(c.marginText));
+    Editor::Send(h, M::StyleSetBack, 30, ToRef(c.marginBackground));
+    Editor::Send(h, M::StyleSetFore, 31, ToRef(c.marginText));
+    Editor::Send(h, M::StyleSetBack, 31, ToRef(c.marginBackground));
+  }
+
+  void ApplyTitleBar(WinHwnd h, bool dark)
+  {
+#if defined(PLATFORM_WINDOWS)
+    if (!h) return;
+    // Make the OS title bar (non-client area) dark or light. Same approach as
+    // tacentview: DWMWA_USE_IMMERSIVE_DARK_MODE (19) and its v2 variant (20)
+    // are both set; Windows >= 11 uses 20, Windows 10 uses 19.
+    const int DWMWA_USE_IMMERSIVE_DARK_MODE_A = 19;
+    const int DWMWA_USE_IMMERSIVE_DARK_MODE_B = 20;
+    BOOL b = dark ? TRUE : FALSE;
+    DwmSetWindowAttribute(h, DWMWA_USE_IMMERSIVE_DARK_MODE_A, &b, sizeof(b));
+    DwmSetWindowAttribute(h, DWMWA_USE_IMMERSIVE_DARK_MODE_B, &b, sizeof(b));
+#endif
   }
 }

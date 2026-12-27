@@ -35,6 +35,7 @@ namespace tCmdLine
   tOption outputResult("Commit/resolve writes the result to this file instead of fileLocal.",
                        'o', "outputresult", 1);
   tOption font("Use an installed monospaced font NAME (default ProggyVector).", 'f', "font", 1);
+  tOption theme("Colour theme: 'light' or 'dark' (default dark).", 't', "theme", 1);
   tOption help("Show help and exit.", 'h', "help", 0);
 }
 
@@ -154,6 +155,19 @@ int wmain(int argc, wchar_t** argv)
       FailBox("--font requires a font name argument.");
       return 1;
     }
+  }
+  if (theme)
+  {
+    int m = Theme::ParseMode(theme.Arg1());
+    if (m < 0)
+    {
+      tString bad = "Unknown theme: '";
+      bad.Append(theme.Arg1());
+      bad.Append("'. Use 'light' or 'dark'.");
+      FailBox(bad);
+      return 1;
+    }
+    cfg.theme = (Theme::Mode)m;
   }
   cfg.resultPanel = bool(resultPanel);
 
