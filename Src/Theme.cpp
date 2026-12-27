@@ -1,181 +1,119 @@
-// Theme.cpp - dark theme (VS Code Dark+ like) and lexer selection
 #include "Theme.h"
-#include <cstring>
-#include <cctype>
-
+#include "Editor.h"
+#include <windows.h>
 #include <Scintilla.h>
-#include <ILexer.h>
 #include <ScintillaMessages.h>
-#include <Lexilla.h>
+#include <SciLexer.h>
+#include <Foundation/tStandard.h>
 
-namespace tacentmerge
-{
-
+using namespace tStd;
 using M = Scintilla::Message;
 
-namespace
+namespace Theme
 {
-sptr_t S(HWND h, unsigned msg, uptr_t w = 0, sptr_t l = 0)
-{
-	return static_cast<sptr_t>(::SendMessageW(h, msg, w, static_cast<LPARAM>(l)));
+  namespace
+  {
+    WinColorRef CBackground()       { return RGB(255, 255, 255); }
+    WinColorRef CText()             { return RGB(24, 26, 27); }
+    WinColorRef CCaret()            { return RGB(0, 102, 204); }
+    WinColorRef CSelection()        { return RGB(214, 229, 255); }
+    WinColorRef CMarginBackground() { return RGB(246, 246, 248); }
+    WinColorRef CMarginText()       { return RGB(140, 140, 145); }
+    WinColorRef CFoldLine()         { return RGB(200, 200, 205); }
+    WinColorRef CKeyword()          { return RGB(0, 70, 160); }
+    WinColorRef CString()           { return RGB(160, 60, 20); }
+    WinColorRef CComment()          { return RGB(110, 130, 110); }
+    WinColorRef CNumber()           { return RGB(140, 60, 140); }
+    WinColorRef CPreproc()          { return RGB(0, 110, 90); }
+  }
+
+  int LexerForFile(tString const& fileName)
+  {
+    tString lower = fileName.Lower();
+    auto HasSuffix = [&lower](tString const& s)
+    {
+      int n = lower.Length();
+      int m = s.Length();
+      if (n < m) return false;
+      return lower.Mid(n - m, m) == s;
+    };
+    if (HasSuffix(".cpp") || HasSuffix(".cc") || HasSuffix(".cxx") || HasSuffix(".c") ||
+        HasSuffix(".hpp") || HasSuffix(".hh") || HasSuffix(".hxx") || HasSuffix(".h") ||
+        HasSuffix(".inl") || HasSuffix(".ipp"))
+      return SCLEX_CPP;
+    if (HasSuffix(".py"))  return SCLEX_PYTHON;
+    if (HasSuffix(".xml") || HasSuffix(".xsl") || HasSuffix(".xaml")) return SCLEX_XML;
+    if (HasSuffix(".html") || HasSuffix(".htm")) return SCLEX_HTML;
+    if (HasSuffix(".lua")) return SCLEX_LUA;
+    if (HasSuffix(".sh") || HasSuffix(".bash")) return SCLEX_BASH;
+    if (HasSuffix(".cmake") || HasSuffix("CMakeLists.txt")) return SCLEX_CMAKE;
+    if (HasSuffix(".ini") || HasSuffix(".conf")) return SCLEX_CONF;
+    if (HasSuffix("makefile")) return SCLEX_MAKEFILE;
+    return SCLEX_NULL;
+  }
+
+  static void SetStyle(WinHwnd h, int style, WinColorRef foreground, WinColorRef background)
+  {
+    Editor::Send(h, M::StyleSetFore, style, foreground);
+    Editor::Send(h, M::StyleSetBack, style, background);
+  }
+
+  static void SetFontOnStyles(WinHwnd h, tString const& fontName, int fontSize)
+  {
+    for (int style = 0; style < 10; style++)
+    {
+      Editor::Send(h, M::StyleSetFont, style, reinterpret_cast<WinWParam>(reinterpret_cast<const void*>(fontName.Chz())));
+      Editor::Send(h, M::StyleSetSize, style, fontSize);
+    }
+    // Fold + line number margin styles.
+    for (int style = 28; style <= 34; style++)
+    {
+      Editor::Send(h, M::StyleSetFont, style, reinterpret_cast<WinWParam>(reinterpret_cast<const void*>(fontName.Chz())));
+      Editor::Send(h, M::StyleSetSize, style, fontSize);
+    }
+  }
+
+  void ApplyTheme(WinHwnd h, tString const& fontName, int fontSize)
+  {
+    SetFontOnStyles(h, fontName, fontSize);
+
+    // Default style.
+    SetStyle(h, 0, CText(), CBackground());
+    Editor::Send(h, M::StyleSetFont, 0, reinterpret_cast<WinWParam>(reinterpret_cast<const void*>(fontName.Chz())));
+
+    // Common language styles (best effort per lexer).
+    SetStyle(h, 1, CKeyword(), CBackground());     // Keyword
+    SetStyle(h, 2, CText(), CBackground());        // Comment (Python) / preproc (CPP)
+    SetStyle(h, 4, CString(), CBackground());      // String (CPP)
+    SetStyle(h, 5, CString(), CBackground());      // Character
+    SetStyle(h, 6, CComment(), CBackground());     // Number
+    SetStyle(h, 7, CPreproc(), CBackground());     // Preprocessor (CPP)
+    SetStyle(h, 8, CComment(), CBackground());     // Operator
+    SetStyle(h, 9, CNumber(), CBackground());      // Identifier
+    SetStyle(h, 12, CComment(), CBackground());    // Comment (CPP)
+    SetStyle(h, 18, CString(), CBackground());     // String (Python)
+    SetStyle(h, 19, CComment(), CBackground());    // Number (Python)
+
+    // Caret / selection.
+    Editor::Send(h, M::SetCaretFore, CCaret());
+    Editor::Send(h, M::SetSelBack, 1, CSelection());
+    Editor::Send(h, M::SetSelAlpha, 200);
+    Editor::Send(h, M::SetCaretLineBack, 1, RGB(240, 243, 250));
+
+    // Line number margin.
+    Editor::Send(h, M::StyleSetFore, 34, CMarginText());
+    Editor::Send(h, M::StyleSetBack, 34, CMarginBackground());
+
+    // Folding.
+    Editor::Send(h, M::SetFoldMarginColour, 1, CMarginBackground());
+    Editor::Send(h, M::SetFoldMarginHiColour, 1, CMarginBackground());
+    Editor::Send(h, M::StyleSetFore, 28, CMarginText());
+    Editor::Send(h, M::StyleSetBack, 28, CMarginBackground());
+    Editor::Send(h, M::StyleSetFore, 29, CMarginText());
+    Editor::Send(h, M::StyleSetBack, 29, CMarginBackground());
+    Editor::Send(h, M::StyleSetFore, 30, CMarginText());
+    Editor::Send(h, M::StyleSetBack, 30, CMarginBackground());
+    Editor::Send(h, M::StyleSetFore, 31, CMarginText());
+    Editor::Send(h, M::StyleSetBack, 31, CMarginBackground());
+  }
 }
-}
-
-std::string LexerNameForPath(std::string const& path)
-{
-	std::string lower = path;
-	for (char& c : lower)
-		c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-	size_t dot = lower.find_last_of('.');
-	if (dot == std::string::npos)
-		return {};
-	std::string ext = lower.substr(dot);
-	if (ext == ".cpp" || ext == ".cc" || ext == ".cxx" || ext == ".c" ||
-		ext == ".h" || ext == ".hpp" || ext == ".hh" || ext == ".hxx")
-		return "cpp";
-	if (ext == ".d")
-		return "d";
-	if (ext == ".py")
-		return "python";
-	if (ext == ".cs")
-		return "csharp";
-	if (ext == ".java")
-		return "java";
-	if (ext == ".js")
-		return "js";
-	if (ext == ".ts")
-		return "ts";
-	if (ext == ".sh" || ext == ".bash" || ext == ".ksh")
-		return "bash";
-	if (ext == ".cmake" || ext == ".cmake.in")
-		return "cmake";
-	if (ext == ".md")
-		return "markdown";
-	if (ext == ".txt" || ext == ".log")
-		return "text";
-	if (ext == ".json")
-		return "json";
-	if (ext == ".xml" || ext == ".html" || ext == ".xhtml")
-		return "html";
-	if (ext == ".yml" || ext == ".yaml")
-		return "yaml";
-	if (ext == ".props" || ext == ".cfg" || ext == ".config" || ext == ".ini" ||
-		ext == ".makefile")
-		return "props";
-	if (ext == ".bat" || ext == ".cmd")
-		return "batch";
-	if (ext == ".lua")
-		return "lua";
-	if (ext == ".rs")
-		return "rust";
-	if (ext == ".go")
-		return "go";
-	if (ext == ".swift")
-		return "swift";
-	if (ext == ".php")
-		return "php";
-	if (ext == ".r")
-		return "r";
-	return {};
-}
-
-namespace
-{
-
-// Map a style name to a foreground color (VS Code Dark+ palette).
-unsigned ForeForStyleName(const char* n)
-{
-	if (!n)
-		return 0xD4D4D4;
-	if (strstr(n, "Comment"))
-		return 0x55996A;	// #6A9955
-	if (strstr(n, "String") || strstr(n, "Verbatim") || strstr(n, "Regex") ||
-		strstr(n, "Char") || strstr(n, "Literal"))
-		return 0x7891CE;	// #CE9178
-	if (strstr(n, "Number"))
-		return 0xA8CEB5;	// #B5CEA8
-	if (strstr(n, "Keyword") || !strcmp(n, "Word"))
-		return 0xD69C56;	// #569CD6
-	if (strstr(n, "Preprocessor") || strstr(n, "Directive"))
-		return 0xC086C5;	// #C586C0
-	if (!strcmp(n, "Identifier"))
-		return 0xFECDC9;	// #9CDCFE
-	if (strstr(n, "Error"))
-		return 0x4747F4;	// #F44747
-	return 0xD4D4D4;		// default text
-}
-
-} // namespace
-
-void ApplyTheme(HWND h, std::string const& lexerName)
-{
-	// --- Lexer ---------------------------------------------------------------
-	ILexer5* lexer = nullptr;
-	if (!lexerName.empty())
-		lexer = CreateLexer(lexerName.c_str());
-	if (!lexer)
-		lexer = CreateLexer("null");
-	if (lexer)
-	{
-		// Apply per-style colors by name while the lexer object is still alive.
-		// (This only *queries* the lexer; the colors are stored by Scintilla.)
-		for (int s = 0; s < 300; s++)
-		{
-			const char* name = lexer->NameOfStyle(s);
-			S(h, static_cast<unsigned>(M::StyleSetFore), s,
-				static_cast<sptr_t>(ForeForStyleName(name)));
-			S(h, static_cast<unsigned>(M::StyleSetBack), s, 0x1E1E1E);
-		}
-
-		// Transfer ownership of the lexer to Scintilla. Scintilla's SetILexer
-		// stores it in a unique_ptr<ILexer5, LexerReleaser> which Release()s it
-		// exactly once on destruction and never AddRef()s -- it takes ownership
-		// of our single reference. We must therefore NOT Release() it here, or
-		// we would drop Scintilla's only reference and leave it with a dangling
-		// pointer (access violation on the first paint).
-		// Note: SCI_SETILEXER always returns 0, so its return value is not a
-		// success indicator -- the previous `!= 0` check was wrong and led to a
-		// spurious lexer->Release().
-		S(h, static_cast<unsigned>(M::SetILexer), 0,
-			static_cast<sptr_t>(reinterpret_cast<uintptr_t>(static_cast<void*>(lexer))));
-		lexer = nullptr;
-	}
-
-	// --- Base colors ---------------------------------------------------------
-	S(h, static_cast<unsigned>(M::StyleClearAll));
-	S(h, static_cast<unsigned>(M::StyleSetFont), 0,
-		reinterpret_cast<sptr_t>(static_cast<const void*>("Consolas")));
-	S(h, static_cast<unsigned>(M::StyleSetSize), 0, 15);
-	S(h, static_cast<unsigned>(M::StyleSetFore), 0, 0xD4D4D4);
-	S(h, static_cast<unsigned>(M::StyleSetBack), 0, 0x1E1E1E);
-
-	// --- Special styles (diff highlight) --------------------------------------
-	// 32 = side A changed
-	S(h, static_cast<unsigned>(M::StyleSetFore), 32, 0xD4D4D4);
-	S(h, static_cast<unsigned>(M::StyleSetBack), 32, 0x26394F);
-	// 33 = side B changed
-	S(h, static_cast<unsigned>(M::StyleSetFore), 33, 0xD4D4D4);
-	S(h, static_cast<unsigned>(M::StyleSetBack), 33, 0x1F3B36);
-	// 34 = placeholder (opposite side missing)
-	S(h, static_cast<unsigned>(M::StyleSetFore), 34, 0x6A6A6A);
-	S(h, static_cast<unsigned>(M::StyleSetBack), 34, 0x1E1E1E);
-	S(h, static_cast<unsigned>(M::StyleSetItalic), 34, 1);
-	// 35 = base line that differs
-	S(h, static_cast<unsigned>(M::StyleSetFore), 35, 0x9A9A9A);
-	S(h, static_cast<unsigned>(M::StyleSetBack), 35, 0x2A2A2A);
-
-	// --- Editor chrome --------------------------------------------------------
-	S(h, static_cast<unsigned>(M::SetCaretFore), 0xFFFFFF);
-	S(h, static_cast<unsigned>(M::SetCaretLineVisible), 1);
-	S(h, static_cast<unsigned>(M::SetCaretLineBack), 0x282828);
-	S(h, static_cast<unsigned>(M::SetSelBack), 0x784F26);
-	S(h, static_cast<unsigned>(M::SetMarginWidthN), 1, 48);
-	S(h, static_cast<unsigned>(M::SetMarginBackN), 1, 0x1E1E1E);
-	S(h, static_cast<unsigned>(M::SetMarginWidthN), 0, 0);
-	S(h, static_cast<unsigned>(M::SetMarginWidthN), 2, 0);
-	S(h, static_cast<unsigned>(M::SetMarginWidthN), 3, 0);
-	S(h, static_cast<unsigned>(M::SetIndent), 0, 4);
-	S(h, static_cast<unsigned>(M::SetTabWidth), 0, 4);
-}
-
-} // namespace tacentmerge

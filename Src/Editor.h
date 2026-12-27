@@ -1,28 +1,32 @@
-// Editor.h - small helpers around a Scintilla window
-#ifndef TM_EDITOR_H
-#define TM_EDITOR_H
-
+#pragma once
+#include <Foundation/tPlatform.h>
+#if defined(PLATFORM_WINDOWS)
 #include <windows.h>
-#include <string>
-#include <Sci_Position.h>
-#include <ScintillaTypes.h>
+#endif
+#include <Foundation/tString.h>
 #include <ScintillaMessages.h>
-#include <Scintilla.h>
 
-namespace tacentmerge
+// Thin Win32 Scintilla wrapper. All text is UTF-8 (tString).
+class Editor
 {
-
-struct Editor
-{
-	static sptr_t Send(HWND h, unsigned msg, uptr_t w = 0, sptr_t l = 0);
-	static sptr_t SendText(HWND h, unsigned msg, uptr_t w, std::string const& text);
-	static void SetText(HWND h, std::string const& text);
-	static std::string GetText(HWND h);
-	static void SetReadOnly(HWND h, bool b);
-	static int LineCount(HWND h);
-	static int FirstVisibleLine(HWND h);
+public:
+  static WinHwnd Create(WinHwnd parent);
+  static void SetText(WinHwnd h, tString const& text);
+  static tString GetText(WinHwnd h);
+  static void SetReadOnly(WinHwnd h, bool readOnly);
+  static void SetLexer(WinHwnd h, int lexer);
+  static void SetTabWidth(WinHwnd h, int width);
+  static WinLResult Send(WinHwnd h, int message, WinWParam w = 0, WinLParam l = 0);
+  static WinLResult Send(WinHwnd h, Scintilla::Message msg, WinWParam w = 0, WinLParam l = 0);
+  static int GetLineCount(WinHwnd h);
+  static int FirstVisibleLine(WinHwnd h);
+  static void EnsureLineVisible(WinHwnd h, int line);
+  static void SetVerticalScroll(WinHwnd h, int pos);
+  static void SetCaretLine(WinHwnd h, int line);
+  static void ChangeFold(WinHwnd h, int line, bool folded);
+  static int GetFold(WinHwnd h, int line);
+  static void SetFoldDisplayText(WinHwnd h, tString const& text);
+  static void MarginSetMask(WinHwnd h, int mask);
+  static void MarginSetWidth(WinHwnd h, int width);
+  static void SetMarginType(WinHwnd h, int type);
 };
-
-} // namespace tacentmerge
-
-#endif // TM_EDITOR_H

@@ -1,19 +1,15 @@
-// Theme.h - dark theme and lexer selection
-#ifndef TM_THEME_H
-#define TM_THEME_H
-
+#pragma once
+#include <Foundation/tPlatform.h>
+#if defined(PLATFORM_WINDOWS)
 #include <windows.h>
-#include <string>
+#endif
+#include <Foundation/tString.h>
 
-namespace tacentmerge
+// Editor styling: colors, font and lexer detection.
+namespace Theme
 {
-
-// Pick a Lexilla lexer name from a file path (ASCII/UTF-8); "" = none.
-std::string LexerNameForPath(std::string const& path);
-
-// Install a lexer and apply the dark theme to a Scintilla window.
-void ApplyTheme(HWND h, std::string const& lexerName);
-
-} // namespace tacentmerge
-
-#endif // TM_THEME_H
+  // Pick a Scintilla lexer (sci::Lex*) for a file name/path (UTF-8).
+  int LexerForFile(tString const& fileName);
+  // Apply the TacentMerge color scheme, font and size to an editor window.
+  void ApplyTheme(WinHwnd h, tString const& fontName, int fontSize = 11);
+}

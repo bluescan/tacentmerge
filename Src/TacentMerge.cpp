@@ -1,119 +1,214 @@
-// TacentMerge.cpp - application entry point
+// =============================================================================
+// TacentMerge.cpp -- application entry point and command-line parsing.
+//
+//   tacentmerge <fileLocal>
+//   tacentmerge <fileRemote> <fileLocal>
+//   tacentmerge <fileRemote> <fileCommon> <fileLocal>
+//
+// Options:
+//   -r, --resultpanel          2-way: editable middle result panel.
+//                              3-way: middle flips between base and result.
+//   -o, --outputresult <file>  Commit writes to <file> instead of fileLocal.
+//   -f, --font <name>          Use an installed monospaced font.
+//   -h, --help                 Show help.
+// =============================================================================
+
 #include <windows.h>
-#include <shellapi.h>
-#include <string>
-#include <vector>
-#include "App.h"
+#include <Foundation/tStandard.h>
+#include <System/tCmdLine.h>
+#include <System/tFile.h>
 #include <Scintilla.h>
+#include "App.h"
+#include "Version.cmake.h"
+
+using namespace tStd;
+using namespace tSystem;
+
+// Registered command-line parameters and options.
+namespace tCmdLine
+{
+  tParam fileLocal(1, "fileLocal",
+                   "The local file (right side). The only input modified by a commit.");
+  tParam fileRemote(2, "fileRemote", "The remote file (left side).");
+  tParam fileCommon(3, "fileCommon", "The common base (middle, 3-way).");
+  tOption resultPanel("Use a result panel (an editable middle).", 'r', "resultpanel", 0);
+  tOption outputResult("Commit/resolve writes the result to this file instead of fileLocal.",
+                       'o', "outputresult", 1);
+  tOption font("Use an installed monospaced font NAME (default ProggyVector).", 'f', "font", 1);
+  tOption help("Show help and exit.", 'h', "help", 0);
+}
 
 namespace
 {
+  tArray<char16_t> ToWide(tString const& s)
+  {
+    int n = s.GetUTF16(nullptr);
+    tArray<char16_t> buf;
+    buf.ResizeTo(n);
+    if (n > 0) s.GetUTF16(buf.GetElements());
+    return buf;
+  }
 
-void ShowUsage()
-{
-	MessageBoxW(nullptr,
-		L"TacentMerge - 1/2/3-way source merge viewer\n\n"
-		L"Usage:\n"
-		L"  tacentmerge <file>\n"
-		L"  tacentmerge <fileA> <fileB>\n"
-		L"  tacentmerge <fileA> <fileBase> <fileB>\n"
-		L"  tacentmerge --layout <1|2|3|4> <files...>\n",
-		L"TacentMerge", MB_OK | MB_ICONINFORMATION);
+  void UsageBox()
+  {
+    tString usage;
+    using namespace tCmdLine;
+    tStringUsage(usage,
+                 reinterpret_cast<const char8_t*>("Tristan Grimmer"),
+                 reinterpret_cast<const char8_t*>("An open-source 2- and 3-way merge utility."),
+                 MergeVersion::Major, MergeVersion::Minor, MergeVersion::Revision);
+    tArray<char16_t> w = ToWide(usage);
+    MessageBoxW(nullptr, reinterpret_cast<LPCWSTR>(w.GetElements()), L"TacentMerge", MB_ICONINFORMATION);
+  }
+
+  void FailBox(tString const& msg)
+  {
+    tArray<char16_t> w = ToWide(msg);
+    MessageBoxW(nullptr, reinterpret_cast<LPCWSTR>(w.GetElements()), L"TacentMerge", MB_ICONERROR);
+  }
+
+  void LoadBundledFont()
+  {
+    // The default font ships in Assets/ next to the executable; register it
+    // for this process so Scintilla can use it by name even if it is not
+    // installed system-wide.
+    tString path = tGetProgramDir() + "Assets/ProggyVector.ttf";
+    if (!tFileExists(path)) return;
+    tArray<char16_t> w = ToWide(path);
+    // 0x1 == FR_PRIVATE: register the bundled font for this process only (non-persistent).
+    AddFontResourceExW(reinterpret_cast<LPCWSTR>(w.GetElements()), 0x00000001, nullptr);
+  }
 }
 
-} // namespace
-
-int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE hPrev, PWSTR pCmdLine, int nShowCmd)
+int wmain(int argc, wchar_t** argv)
 {
-	(void)hPrev;
-	SetProcessDPIAware();
+  // wmain (see CMakeLists.txt "/ENTRY:wmainCRTStartup") is the entry point;
+  // derive the module HINSTANCE the way the CRT would pass it to WinMain.
+  HINSTANCE hInstance = (HINSTANCE)GetModuleHandleW(nullptr);
+  SetProcessDPIAware();
 
-	std::vector<std::wstring> args;
-	{
-		int count = 0;
-		LPWSTR* argv = CommandLineToArgvW(pCmdLine, &count);
-		for (int i = 1; i < count && argv; i++)
-			args.push_back(argv[i]);
-		if (argv)
-			LocalFree(argv);
-	}
+  using namespace tCmdLine;
+  tCmdLine::tParse(argc, argv);
 
-	bool wantHelp = false;
-	int layout = 0;
-	std::vector<std::wstring> files;
-	for (size_t i = 0; i < args.size(); i++)
-	{
-		std::wstring const a = args[i];
-		if (a == L"--help" || a == L"-h" || a == L"/?")
-			wantHelp = true;
-		else if (a == L"--layout")
-		{
-			if (i + 1 < args.size())
-				layout = _wtol(args[++i].c_str());
-		}
-		else
-			files.push_back(a);
-	}
+  if (help)
+  {
+    UsageBox();
+    return 0;
+  }
 
-	if (wantHelp)
-	{
-		ShowUsage();
-		return 0;
-	}
-	if (files.empty())
-	{
-		ShowUsage();
-		return 2;
-	}
-	if (files.size() > 3)
-	{
-		MessageBoxW(nullptr, L"Too many files. Use at most three.",
-			L"TacentMerge", MB_OK | MB_ICONERROR);
-		return 2;
-	}
-	for (auto const& f : files)
-		if (GetFileAttributesW(f.c_str()) == INVALID_FILE_ATTRIBUTES)
-		{
-			MessageBoxW(nullptr, (L"File not found: " + f).c_str(),
-				L"TacentMerge", MB_OK | MB_ICONERROR);
-			return 2;
-		}
+  int numFiles = 0;
+  if (fileLocal) numFiles++;
+  if (fileRemote) numFiles++;
+  if (fileCommon) numFiles++;
 
-	if (!Scintilla_RegisterClasses(hInstance))
-	{
-		MessageBoxW(nullptr, L"Failed to register Scintilla classes.",
-			L"TacentMerge", MB_OK | MB_ICONERROR);
-		return 1;
-	}
+  if (numFiles == 0)
+  {
+    UsageBox();
+    return 1;
+  }
+  if (fileCommon && !(fileRemote && fileLocal))
+  {
+    FailBox("Three file arguments must be given together: <fileRemote> <fileCommon> <fileLocal>.");
+    return 1;
+  }
+  if (fileRemote && !fileLocal)
+  {
+    FailBox("Two file arguments must be given as <fileRemote> <fileLocal>.");
+    return 1;
+  }
 
-	tacentmerge::AppConfig cfg;
-	if (files.size() == 1)
-	{
-		cfg.mode = 1;
-		cfg.fileA = files[0];
-	}
-	else if (files.size() == 2)
-	{
-		cfg.mode = 2;
-		cfg.fileA = files[0];
-		cfg.fileB = files[1];
-	}
-	else
-	{
-		cfg.mode = 3;
-		cfg.fileA = files[0];
-		cfg.fileBase = files[1];
-		cfg.fileB = files[2];
-	}
-	cfg.layout = layout;
+  AppConfig cfg;
+  if (numFiles == 1)
+  {
+    cfg.mode = 1;
+    cfg.fileLocal = fileLocal.Get();
+  }
+  else if (numFiles == 2)
+  {
+    cfg.mode = 2;
+    cfg.fileRemote = fileRemote.Get();
+    cfg.fileLocal = fileLocal.Get();
+  }
+  else
+  {
+    cfg.mode = 3;
+    cfg.fileRemote = fileRemote.Get();
+    cfg.fileCommon = fileCommon.Get();
+    cfg.fileLocal = fileLocal.Get();
+  }
 
-	tacentmerge::App app;
-	if (!app.Launch(cfg, hInstance, nShowCmd))
-	{
-		Scintilla_ReleaseResources();
-		return 1;
-	}
-	int const rc = app.RunMessageLoop();
-	Scintilla_ReleaseResources();
-	return rc;
+  if (outputResult)
+  {
+    cfg.outputResult = outputResult.Arg1();
+    if (cfg.outputResult.Length() == 0)
+    {
+      FailBox("--outputresult requires a file path argument.");
+      return 1;
+    }
+  }
+  if (font)
+  {
+    cfg.fontName = font.Arg1();
+    if (cfg.fontName.Length() == 0)
+    {
+      FailBox("--font requires a font name argument.");
+      return 1;
+    }
+  }
+  cfg.resultPanel = bool(resultPanel);
+
+  // Validate and load inputs.
+  tString missing;
+  if (!tFileExists(cfg.fileLocal)) missing = cfg.fileLocal;
+  else if (cfg.mode >= 2 && !tFileExists(cfg.fileRemote)) missing = cfg.fileRemote;
+  else if (cfg.mode == 3 && !tFileExists(cfg.fileCommon)) missing = cfg.fileCommon;
+  if (!missing.IsEmpty())
+  {
+    tString m = "File not found:\n";
+    m.Append(missing);
+    FailBox(m);
+    return 1;
+  }
+
+  if (!tLoadFile(cfg.fileLocal, cfg.textLocal))
+  {
+    tString m = "Could not read:\n";
+    m.Append(cfg.fileLocal);
+    FailBox(m);
+    return 1;
+  }
+  if (cfg.mode >= 2 && !tLoadFile(cfg.fileRemote, cfg.textRemote))
+  {
+    tString m = "Could not read:\n";
+    m.Append(cfg.fileRemote);
+    FailBox(m);
+    return 1;
+  }
+  if (cfg.mode == 3 && !tLoadFile(cfg.fileCommon, cfg.textCommon))
+  {
+    tString m = "Could not read:\n";
+    m.Append(cfg.fileCommon);
+    FailBox(m);
+    return 1;
+  }
+
+  LoadBundledFont();
+  Scintilla_RegisterClasses(hInstance);
+
+  int result = 0;
+  {
+    App app(hInstance);
+    if (!app.Launch(cfg))
+    {
+      FailBox("Could not create the main window.");
+      result = 1;
+    }
+    else
+    {
+      app.Run();
+    }
+  }
+
+  Scintilla_ReleaseResources();
+  return result;
 }

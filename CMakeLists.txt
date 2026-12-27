@@ -1,70 +1,165 @@
-# ==============================================================================
-# TacentMerge - top level build
-# ==============================================================================
-cmake_minimum_required(VERSION 3.16)
+# Should really specify a range of tested versions.
+cmake_minimum_required(VERSION 3.24)
+
 cmake_policy(SET CMP0091 NEW)
 
-# If CMAKE_BUILD_TYPE is not supplied, set the default to Release.
+# Set default build-type (AKA the configuration in other IDEs).
 set(CMAKE_BUILD_TYPE_INIT Release)
 
-if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
-	message("Build type not specified. Set it to Release to maximize performance.")
-	set(BUILD_TYPE_LIST NONE DEBUG RELEASE RelWithDebInfo MinSizeRel)
-	set(CMAKE_BUILD_TYPE ${CMAKE_BUILD_TYPE_INIT} CACHE STRING "Choose the type of build." FORCE)
-	set_property(CACHE CMAKE_BUILD_TYPE PROPERTY STRINGS ${BUILD_TYPE_LIST})
-	message("Set build type to ${CMAKE_BUILD_TYPE} since none was specified.")
-endif()
-
-# If CMAKE_CONFIGURATION_TYPES is empty (single-configuration generators such as
-# Ninja or Makefiles), the user has already chosen a build type.
-if(CMAKE_CONFIGURATION_TYPES)
-	# multi-config generators (Visual Studio) use the default
+# Setup Release and Debug build-types (only).
+# No reason to set CMAKE_CONFIGURATION_TYPES if it's not a multiconfig generator
+# Also no reason mess with CMAKE_BUILD_TYPE if it's a multiconfig generator.
+get_property(isMultiConfig GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
+if (isMultiConfig)
+	set(CMAKE_CONFIGURATION_TYPES "Debug;Release" CACHE STRING "" FORCE)
 else()
-	# single-config: make sure CMAKE_BUILD_TYPE is one of the standard ones
-	if(NOT CMAKE_BUILD_TYPE)
-		set(CMAKE_BUILD_TYPE ${CMAKE_BUILD_TYPE_INIT})
+	if (NOT DEFINED CMAKE_BUILD_TYPE)
+		message(STATUS "Merge -- Default to Release build.")
+		set(CMAKE_BUILD_TYPE Release CACHE STRING "Choose Build Type" FORCE)
 	endif()
+	message(STATUS "Merge -- Build type set to: ${CMAKE_BUILD_TYPE}")
+	set_property(CACHE CMAKE_BUILD_TYPE PROPERTY HELPSTRING "Choose Build Type")
+
+	# Set the valid options for cmake-gui drop-down list. CMake tools for vscode does not (but should) respect this.
+	set_property(CACHE CMAKE_BUILD_TYPE PROPERTY STRINGS "Debug" "Release")
 endif()
 
-# Set the configuration types for multi-config generators.
-if(CMAKE_CONFIGURATION_TYPES)
-	set(CMAKE_CONFIGURATION_TYPES Debug Release RelWithDebInfo MinSizeRel)
-endif()
+# This include specifies the project and version.
+include("Src/Version.cmake.h")
+project(tacentmerge VERSION "${MERGE_VERSION}" LANGUAGES C CXX)
+message(STATUS "Merge -- Name ${PROJECT_NAME} Version ${PROJECT_VERSION}")
+message(STATUS "Merge -- Major:${PROJECT_VERSION_MAJOR} Minor:${PROJECT_VERSION_MINOR} Revision:${PROJECT_VERSION_PATCH}")
+message(STATUS "Merge -- CMAKE_SYSTEM_NAME: ${CMAKE_SYSTEM_NAME}")
 
-# Set the install prefix when the default was used, so that install puts
-# everything under the build directory rather than C:\Program Files.
+# We want a better default for install prefix. It is bad form to be modifying
+# system files from a cmake build of anything.
 if(CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT)
-	set(CMAKE_INSTALL_PREFIX "${CMAKE_BINARY_DIR}" CACHE PATH
-		"Install path_PREFIX, used for CPack." FORCE)
+	set(CMAKE_INSTALL_PREFIX "${CMAKE_BINARY_DIR}" CACHE PATH "..." FORCE)
 endif()
+message(STATUS "Merge -- InstallPrefix ${CMAKE_INSTALL_PREFIX}")
 
-project(tacentmerge VERSION 0.1.0 LANGUAGES CXX)
-
-# ------------------------------------------------------------------------------
-# Tacent (Foundation / Math / System) - built from the local checkout
-# ------------------------------------------------------------------------------
 include(FetchContent)
 
+# See https://cmake.org/cmake/help/latest/guide/using-dependencies/index.html#fetchcontent-and-find-package-integration
+# for how FIND_PACKAGE_ARGS allows FetchContent_MakeAvailable to try find_package() first.
 FetchContent_Declare(
 	tacent
 	GIT_REPOSITORY https://github.com/bluescan/tacent.git
 	GIT_TAG v0.8.20
 	FIND_PACKAGE_ARGS NAMES tacent
 )
-
-# Point FetchContent at the local source tree when available so no network
-# access is required (and to use the exact revision under development).
-if(NOT DEFINED ENV{TACENT_DIR})
-	set(ENV{TACENT_DIR} "D:/GitHub/tacent")
-endif()
-if(EXISTS "$ENV{TACENT_DIR}/CMakeLists.txt")
-	set(FETCHCONTENT_SOURCE_DIR_TACENT "$ENV{TACENT_DIR}")
-endif()
-
 FetchContent_MakeAvailable(tacent)
 
-# ------------------------------------------------------------------------------
-# Subdirectories
-# ------------------------------------------------------------------------------
+# Vendored Scintilla + Lexilla.
 add_subdirectory(Contrib)
-add_subdirectory(Src)
+
+# Files needed to create executable.
+add_executable(
+	${PROJECT_NAME}
+	Src/App.cpp
+	Src/App.h
+	Src/Diff.cpp
+	Src/Diff.h
+	Src/Editor.cpp
+	Src/Editor.h
+	Src/Merge.cpp
+	Src/Merge.h
+	Src/MergeView.cpp
+	Src/MergeView.h
+	Src/TacentMerge.cpp
+	Src/Theme.cpp
+	Src/Theme.h
+	Src/Version.cmake.h
+	Src/Version.cpp
+)
+
+target_compile_definitions(
+	${PROJECT_NAME}
+	PRIVATE
+		$<$<CONFIG:Debug>:CONFIG_DEBUG>
+		$<$<CONFIG:Release>:CONFIG_RELEASE>
+		$<$<CXX_COMPILER_ID:MSVC>:_CRT_SECURE_NO_DEPRECATE>
+
+		$<$<PLATFORM_ID:Windows>:PLATFORM_WINDOWS>
+		$<$<PLATFORM_ID:Linux>:PLATFORM_LINUX>
+
+		# Enable the UTF-16 versions of the Windows APIs at OS boundaries.
+		$<$<PLATFORM_ID:Windows>:UNICODE>
+		$<$<PLATFORM_ID:Windows>:_UNICODE>
+)
+
+# Set compiler option flags based on specific compiler and configuration.
+target_compile_options(
+	${PROJECT_NAME}
+	PRIVATE
+		# MSVC compiler. Warning /utf-8 is needed for MSVC to support UTF-8 source files.
+		$<$<CXX_COMPILER_ID:MSVC>:/utf-8 /W2 /GS /Gy /Zc:wchar_t /Gm- /Zc:inline /fp:precise /WX- /Zc:forScope /Gd /FC>
+
+		# Clang compiler.
+		$<$<CXX_COMPILER_ID:Clang>:-Wno-switch>
+		$<$<CXX_COMPILER_ID:Clang>:-Wno-nontrivial-memcall>
+
+		# GNU compiler.
+		$<$<CXX_COMPILER_ID:GNU>:-Wno-unused-result>
+		$<$<CXX_COMPILER_ID:GNU>:-Wno-multichar>
+
+		# Clang and GNU.
+		$<$<OR:$<CXX_COMPILER_ID:GNU>,$<CXX_COMPILER_ID:Clang>>:-Wno-format-security>
+
+		$<$<AND:$<CONFIG:Debug>,$<OR:$<CXX_COMPILER_ID:GNU>,$<CXX_COMPILER_ID:Clang>>>:-O0>
+		$<$<AND:$<CONFIG:Debug>,$<CXX_COMPILER_ID:MSVC>>:/Od>
+		$<$<AND:$<CONFIG:Release>,$<OR:$<CXX_COMPILER_ID:GNU>,$<CXX_COMPILER_ID:Clang>>>:-O2>
+		$<$<AND:$<CONFIG:Release>,$<CXX_COMPILER_ID:MSVC>>:/O2>
+)
+
+target_compile_features(${PROJECT_NAME} PRIVATE cxx_std_20)
+
+if (MSVC)
+	set_target_properties(
+		${PROJECT_NAME}
+		PROPERTIES
+		# DEBUG_POSTFIX "d"									# Add a 'd' before the extension for debug builds.
+		MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>"	# Use multithreaded or multithreaded-debug runtime on windows.
+		WIN32_EXECUTABLE TRUE
+	)
+	# Entry point is wmain (see TacentMerge.cpp); use the wmain CRT startup.
+	target_link_options(
+		${PROJECT_NAME}
+		PRIVATE "/ENTRY:wmainCRTStartup"
+	)
+	# Debug links the debug CRT (/MTd -> LIBCMTD). Some dependencies drag in the
+	# release static CRT (LIBCMT), which then fails to resolve the entry point;
+	# suppress it so only the debug runtime is used. (Same as tacentview.)
+	if (CMAKE_BUILD_TYPE MATCHES Debug)
+		target_link_options(
+			${PROJECT_NAME}
+			PRIVATE "/NODEFAULTLIB:LIBCMT.lib"
+		)
+	endif()
+endif()
+
+# Dependencies.
+target_link_libraries(
+	${PROJECT_NAME}
+	PRIVATE
+		Foundation Math System
+		Scintilla Lexilla
+
+		$<$<PLATFORM_ID:Windows>:user32.lib>
+		$<$<PLATFORM_ID:Windows>:gdi32.lib>
+		$<$<PLATFORM_ID:Windows>:shell32.lib>
+		$<$<PLATFORM_ID:Windows>:comdlg32.lib>
+		$<$<PLATFORM_ID:Windows>:ole32.lib>
+		$<$<PLATFORM_ID:Windows>:advapi32.lib>
+)
+
+# Install
+set(MERGE_INSTALL_DIR "${CMAKE_BINARY_DIR}/MergeInstall")
+message(STATUS "Merge -- ${PROJECT_NAME} will be installed to ${MERGE_INSTALL_DIR}")
+
+install(
+	TARGETS ${PROJECT_NAME}
+	RUNTIME DESTINATION "${MERGE_INSTALL_DIR}"
+)
+install(DIRECTORY Assets/ DESTINATION "${MERGE_INSTALL_DIR}/Assets")
+

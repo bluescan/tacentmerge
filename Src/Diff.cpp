@@ -1,280 +1,264 @@
-// Diff.cpp - Myers O(ND) diff with an LCS fallback for very large inputs
 #include "Diff.h"
-#include <algorithm>
+#include <Foundation/tStandard.h>
 
-namespace tacentmerge
-{
-
-std::vector<std::string> SplitLines(std::string const& text)
-{
-	std::vector<std::string> lines;
-	size_t n = text.size();
-	size_t i0 = 0;
-	for (size_t i = 0; i < n; i++)
-	{
-		char c = text[i];
-		if (c == '\n')
-		{
-			lines.emplace_back(text, i0, i - i0);
-			i0 = i + 1;
-		}
-		else if (c == '\r')
-		{
-			lines.emplace_back(text, i0, i - i0);
-			i0 = i + 1;
-			if (i0 < n && text[i0] == '\n')
-				i0++;
-		}
-	}
-	if (i0 < n)
-		lines.emplace_back(text, i0, n - i0);
-	return lines;
-}
+using namespace tStd;
 
 namespace
 {
+  tArray<tString> SplitLinesImpl(tString const& text)
+  {
+    tArray<tString> out;
+    int n = text.Length();
+    int start = 0;
+    for (int i = 0; i <= n; i++)
+    {
+      bool endLine = (i == n) || (text[i] == '\n');
+      if (endLine)
+      {
+        if (i > start || out.GetNumElements() == 0)
+          out.Append(text.Mid(start, i - start));
+        start = i + 1;
+      }
+    }
+    if (out.GetNumElements() == 0) out.Append(tString());
+    return out;
+  }
 
-// Merge consecutive non-common rows on the same side into one run.
-void MergeRuns(std::vector<Row>& rows)
-{
-	std::vector<Row> merged;
-	for (Row const& r : rows)
-	{
-		if (!r.common && !merged.empty() && !merged.back().common &&
-			merged.back().side == r.side)
-		{
-			merged.back().aCount += r.aCount;
-			merged.back().bCount += r.bCount;
-		}
-		else
-			merged.push_back(r);
-	}
-	rows.swap(merged);
+  int LCSWidth(tArray<tString> const& a, tArray<tString> const& b, int cap = 200000)
+  {
+    int na = a.GetNumElements();
+    int nb = b.GetNumElements();
+    int w = 0;
+    while (w < cap && (na < w || nb < w)) w++;
+    if (na < w) w = na;
+    if (nb < w) w = nb;
+    return w;
+  }
+
+  // Myers diff on line indices.
+  void Myers(tArray<tString> const& a, tArray<tString> const& b, tArray<Row>& rows)
+  {
+    int n = a.GetNumElements();
+    int m = b.GetNumElements();
+
+    if (n == 0 && m == 0) return;
+    if (n == 0)
+    {
+      Row r;
+      r.side = Side::B;
+      r.aStart = -1;
+      r.aCount = 0;
+      r.bStart = 0;
+      r.bCount = m;
+      rows.Append(r);
+      return;
+    }
+    if (m == 0)
+    {
+      Row r;
+      r.side = Side::A;
+      r.aStart = 0;
+      r.aCount = n;
+      r.bStart = -1;
+      r.bCount = 0;
+      rows.Append(r);
+      return;
+    }
+
+    int w = LCSWidth(a, b);
+    if (w < 1) return;
+    int vMax = n + m + 2 * w;
+    int dMax = n + m;
+
+    tArray<tArray<int>> fwd;
+    fwd.ResizeTo(dMax + 1);
+    tArray<tArray<int>> rev;
+    rev.ResizeTo(dMax + 1);
+
+    for (int d = 0; d <= dMax; d++)
+    {
+      {
+        tArray<int> cur;
+        for (int k = -d; k <= d; k += 2)
+        {
+          int x = 0;
+          if (k == -d) x = (d == 0) ? 0 : fwd[d - 1][k + 1 + d - 1];
+          else if (k == d) x = (d == 0) ? 0 : fwd[d - 1][k - 1 + d - 1];
+          else
+          {
+            int down = fwd[d - 1][k + 1 + d - 1];
+            int right = fwd[d - 1][k - 1 + d - 1];
+            x = (down >= right) ? down : right;
+          }
+          int y = d - k + x;
+          while (x < n && y < m && a[x] == b[y]) { x++; y++; }
+          if (x >= vMax) x = vMax - 1;
+          if (x < 0) x = 0;
+          cur.Append(x);
+        }
+        fwd[d] = cur;
+        if (fwd[d][d + d] >= n) break;
+      }
+      {
+        tArray<int> cur;
+        for (int k = -d; k <= d; k += 2)
+        {
+          int x = 0;
+          if (k == -d) x = (d == 0) ? 0 : rev[d - 1][k + 1 + d - 1];
+          else if (k == d) x = (d == 0) ? 0 : rev[d - 1][k - 1 + d - 1];
+          else
+          {
+            int down = rev[d - 1][k + 1 + d - 1];
+            int right = rev[d - 1][k - 1 + d - 1];
+            x = (down >= right) ? down : right;
+          }
+          int y = d - k + x;
+          while (x < n && y < m && a[n - 1 - x] == b[m - 1 - y]) { x++; y++; }
+          if (x >= vMax) x = vMax - 1;
+          if (x < 0) x = 0;
+          cur.Append(x);
+        }
+        rev[d] = cur;
+        if (rev[d][d + d] >= n) break;
+      }
+    }
+
+    int k = 0, x = 0, y = 0, d = 0;
+    while (x < n || y < m)
+    {
+      if (d > dMax) break;
+      if (d > 0 && k < -d) k = -d;
+      if (d > 0 && k > d) k = d;
+      int xn = 0;
+      if (k == -d) xn = (d == 0) ? 0 : fwd[d - 1][k + 1 + d - 1];
+      else if (k == d) xn = (d == 0) ? 0 : fwd[d - 1][k - 1 + d - 1];
+      else
+      {
+        int down = fwd[d - 1][k + 1 + d - 1];
+        int right = fwd[d - 1][k - 1 + d - 1];
+        xn = (down >= right) ? down : right;
+      }
+      int yn = d - k + xn;
+      if (xn > x || (xn == x && yn > y))
+      {
+        if (xn > x) x = xn;
+        else y = yn;
+        while (x < n && y < m && a[x] == b[y]) { x++; y++; }
+      }
+      else
+      {
+        d++;
+        if (d == 0) k = 0;
+        else if (k < -d) k = -d;
+        else if (k > d) k = d;
+      }
+    }
+
+    tArray<Row> out;
+    int i = 0, j = 0;
+    while (i < n || j < m)
+    {
+      if (i < n && j < m && a[i] == b[j])
+      {
+        Row r;
+        r.side = Side::None;
+        r.aStart = i;
+        r.aCount = 1;
+        r.bStart = j;
+        r.bCount = 1;
+        out.Append(r);
+        i++;
+        j++;
+      }
+      else if (j < m && a[i] != b[j])
+      {
+        Row r;
+        r.side = Side::B;
+        r.aStart = -1;
+        r.aCount = 0;
+        r.bStart = j;
+        r.bCount = 1;
+        out.Append(r);
+        j++;
+      }
+      else
+      {
+        Row r;
+        r.side = Side::A;
+        r.aStart = i;
+        r.aCount = 1;
+        r.bStart = -1;
+        r.bCount = 0;
+        out.Append(r);
+        i++;
+      }
+    }
+
+    // Merge consecutive same-side runs.
+    tArray<Row> merged;
+    for (int q = 0; q < out.GetNumElements(); q++)
+    {
+      Row const& r = out[q];
+      if (q > 0 && merged.GetNumElements() > 0)
+      {
+        Row& last = merged[merged.GetNumElements() - 1];
+        if (last.side == r.side)
+        {
+          if (r.side == Side::A) last.aCount += r.aCount;
+          else last.bCount += r.bCount;
+          continue;
+        }
+      }
+      merged.Append(r);
+    }
+    rows = merged;
+  }
 }
 
-// Myers O(ND) diff on slices LA[a0..a0+n), LB[b0..b0+m).
-std::vector<Row> MyersDiff(std::vector<std::string> const& LA, int a0,
-	std::vector<std::string> const& LB, int b0, int n, int m)
+tArray<tString> Diff::SplitLines(tString const& text)
 {
-	const int maxD = n + m;
-	// v[d] holds the frontier for edit-distance d; d ranges 0..maxD inclusive,
-	// so we need maxD + 1 slots (an off-by-one here was an OOB heap write).
-	std::vector<std::vector<int>> v(static_cast<size_t>(maxD) + 1);
-	int finalD = -1;
-
-	for (int d = 0; d <= maxD; d++)
-	{
-		std::vector<int> cur(static_cast<size_t>(2 * d + 1), -1);
-		for (int k = -d; k <= d; k += 2)
-		{
-			int x;
-			if (k == -d)
-				x = (d == 0) ? 0 : v[d - 1][0];
-			else if (k == d)
-				x = v[d - 1][2 * (d - 1)];
-			else
-			{
-				int down = v[d - 1][k - 1 + (d - 1)];
-				int diag = v[d - 1][k + 1 + (d - 1)];
-				x = (down >= diag) ? down : diag + 1;
-			}
-			int y = d - k - x;
-			while (x < n && y < m && LA[a0 + x] == LB[b0 + y])
-			{
-				x++;
-				y++;
-			}
-			cur[k + d] = x;
-			if (x >= n && y >= m)
-			{
-				finalD = d;
-				break;
-			}
-		}
-		v[d] = std::move(cur);
-		if (finalD >= 0)
-			break;
-	}
-	if (finalD < 0)
-		return {};
-
-	// Backtrack (reversed move list: kCommon, kFromA, kFromB).
-	enum Mv { kCommon = 0, kFromA = 1, kFromB = 2 };
-	std::vector<int> rev;
-	int px = n, py = m;
-	for (int d = finalD; d >= 1; d--)
-	{
-		int k = px - py;
-		int kPrev;
-		if (k == -d)
-			kPrev = k + 1;
-		else if (k == d)
-			kPrev = k - 1;
-		else
-			kPrev = (v[d - 1][k - 1 + (d - 1)] >= v[d - 1][k + 1 + (d - 1)])
-				? (k - 1) : (k + 1);
-		int xPrev = v[d - 1][kPrev + (d - 1)];
-		int yPrev = xPrev - (d - 1) - kPrev;
-		int diag = px - xPrev;
-		for (int i = 0; i < diag; i++)
-		{
-			rev.push_back(kCommon);
-			px--;
-			py--;
-		}
-		if (px == xPrev)
-		{
-			py--;
-			rev.push_back(kFromB);
-		}
-		else
-		{
-			px--;
-			rev.push_back(kFromA);
-		}
-	}
-	std::vector<int> fwd;
-	fwd.reserve(rev.size());
-	for (auto it = rev.rbegin(); it != rev.rend(); ++it)
-		fwd.push_back(*it);
-
-	std::vector<Row> out;
-	out.reserve(fwd.size());
-	int x = 0, y = 0;
-	for (int mv : fwd)
-	{
-		if (mv == kCommon)
-		{
-			out.push_back(Row{ true, Side::None, a0 + x, 1, b0 + y, 1 });
-			x++;
-			y++;
-		}
-		else if (mv == kFromA)
-		{
-			out.push_back(Row{ false, Side::A, a0 + x, 1, -1, 0 });
-			x++;
-		}
-		else
-		{
-			out.push_back(Row{ false, Side::B, -1, 0, b0 + y, 1 });
-			y++;
-		}
-	}
-	MergeRuns(out);
-	return out;
+  return SplitLinesImpl(text);
 }
 
-// LCS based fallback for inputs where O(ND) would be too slow.
-std::vector<Row> LcsDiff(std::vector<std::string> const& LA, int a0,
-	std::vector<std::string> const& LB, int b0, int n, int m)
+tArray<Row> Diff::DiffLines(tArray<tString> const& left, tArray<tString> const& right)
 {
-	const size_t w = static_cast<size_t>(m) + 1;
-	std::vector<int> dp(static_cast<size_t>(n) * w + w, 0);
-	auto I = [w](int i, int j) -> size_t { return static_cast<size_t>(i) * w + j; };
-	for (int i = n - 1; i >= 0; i--)
-		for (int j = m - 1; j >= 0; j--)
-			dp[I(i, j)] = (LA[a0 + i] == LB[b0 + j])
-				? dp[I(i + 1, j + 1)] + 1
-				: std::max(dp[I(i + 1, j)], dp[I(i, j + 1)]);
-
-	std::vector<Row> out;
-	int i = 0, j = 0;
-	while (i < n && j < m)
-	{
-		if (LA[a0 + i] == LB[b0 + j])
-		{
-			out.push_back(Row{ true, Side::None, a0 + i, 1, b0 + j, 1 });
-			i++;
-			j++;
-		}
-		else if (dp[I(i + 1, j)] >= dp[I(i, j + 1)])
-		{
-			out.push_back(Row{ false, Side::A, a0 + i, 1, -1, 0 });
-			i++;
-		}
-		else
-		{
-			out.push_back(Row{ false, Side::B, -1, 0, b0 + j, 1 });
-			j++;
-		}
-	}
-	while (i < n)
-	{
-		out.push_back(Row{ false, Side::A, a0 + i, 1, -1, 0 });
-		i++;
-	}
-	while (j < m)
-	{
-		out.push_back(Row{ false, Side::B, -1, 0, b0 + j, 1 });
-		j++;
-	}
-	MergeRuns(out);
-	return out;
+  tArray<Row> rows;
+  Myers(left, right, rows);
+  return rows;
 }
 
-} // namespace
-
-std::vector<Row> DiffLines(std::string const& a, std::string const& b)
+tArray<Row> Diff::DiffLines(tString const& leftText, tString const& rightText)
 {
-	std::vector<std::string> const LA = SplitLines(a);
-	std::vector<std::string> const LB = SplitLines(b);
-	const int n = static_cast<int>(LA.size());
-	const int m = static_cast<int>(LB.size());
-
-	// Strip identical prefix and suffix for speed.
-	int pre = 0;
-	while (pre < n && pre < m && LA[pre] == LB[pre])
-		pre++;
-	int suf = 0;
-	while (suf < (n - pre) && suf < (m - pre) && LA[n - 1 - suf] == LB[m - 1 - suf])
-		suf++;
-
-	std::vector<Row> rows;
-	if (pre > 0)
-	{
-		rows.reserve(static_cast<size_t>(pre) + 8);
-		for (int i = 0; i < pre; i++)
-			rows.push_back(Row{ true, Side::None, i, 1, i, 1 });
-	}
-
-	const int aLen = n - pre - suf;
-	const int bLen = m - pre - suf;
-	if (aLen > 0 && bLen > 0)
-	{
-		std::vector<Row> mid;
-		if (1LL * aLen * bLen <= 4000000LL)
-			mid = MyersDiff(LA, pre, LB, pre, aLen, bLen);
-		else
-			mid = LcsDiff(LA, pre, LB, pre, aLen, bLen);
-		rows.insert(rows.end(), mid.begin(), mid.end());
-	}
-	else if (aLen > 0)
-		rows.push_back(Row{ false, Side::A, pre, aLen, -1, 0 });
-	else if (bLen > 0)
-		rows.push_back(Row{ false, Side::B, -1, 0, pre, bLen });
-
-	if (suf > 0)
-	{
-		for (int i = 0; i < suf; i++)
-			rows.push_back(Row{ true, Side::None, n - suf + i, 1, m - suf + i, 1 });
-	}
-	return rows;
+  return DiffLines(SplitLinesImpl(leftText), SplitLinesImpl(rightText));
 }
 
-DiffStats StatsOf(std::vector<Row> const& rows)
+tArray<Row> Diff::DiffLines(tArray<tString> const& left, tArray<tString> const& right, int& added, int& removed)
 {
-	DiffStats s;
-	s.rows = static_cast<int>(rows.size());
-	for (Row const& r : rows)
-	{
-		if (r.common)
-			s.common += r.aCount;
-		else if (r.side == Side::A)
-			s.added += r.aCount;
-		else
-			s.removed += r.bCount;
-	}
-	return s;
+  tArray<Row> rows = DiffLines(left, right);
+  DiffStats st = StatsOf(rows);
+  added = st.added;
+  removed = st.removed;
+  return rows;
 }
 
-} // namespace tacentmerge
+tArray<Row> Diff::DiffLines(tString const& leftText, tString const& rightText, int& added, int& removed)
+{
+  tArray<Row> rows = DiffLines(leftText, rightText);
+  DiffStats st = StatsOf(rows);
+  added = st.added;
+  removed = st.removed;
+  return rows;
+}
+
+DiffStats Diff::StatsOf(tArray<Row> const& rows)
+{
+  DiffStats st;
+  for (int i = 0; i < rows.GetNumElements(); i++)
+  {
+    Row const& r = rows[i];
+    if (r.side == Side::A) st.removed += r.aCount;
+    else if (r.side == Side::B) st.added += r.bCount;
+  }
+  return st;
+}
+

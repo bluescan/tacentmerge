@@ -1,60 +1,139 @@
-// Editor.cpp
 #include "Editor.h"
+#include "Theme.h"
+#include <windows.h>
 #include <Scintilla.h>
+#include <ScintillaTypes.h>
 #include <ScintillaMessages.h>
 #include <ScintillaStructures.h>
+#include <ILexer.h>
+#include <Lexilla.h>
+#include <Foundation/tStandard.h>
 
-namespace tacentmerge
-{
-
+using namespace tStd;
 using M = Scintilla::Message;
 
-sptr_t Editor::Send(HWND h, unsigned msg, uptr_t w, sptr_t l)
+WinHwnd Editor::Create(WinHwnd parent)
 {
-	return static_cast<sptr_t>(::SendMessageW(h, msg, w, static_cast<LPARAM>(l)));
+  WinHwnd h = CreateWindowExW(
+    0,
+    reinterpret_cast<LPCWSTR>(L"SCINTILLA"),
+    reinterpret_cast<LPCWSTR>(L""),
+    WS_CHILD | WS_VISIBLE | WS_VSCROLL | WS_HSCROLL | WS_TABSTOP,
+    0, 0, 100, 100,
+    parent,
+    nullptr,
+    reinterpret_cast<WinHInstance>(GetWindowLongPtrW(parent, GWLP_HINSTANCE)),
+    nullptr);
+  if (!h) return nullptr;
+  return h;
 }
 
-sptr_t Editor::SendText(HWND h, unsigned msg, uptr_t w, std::string const& text)
+void Editor::SetText(WinHwnd h, tString const& text)
 {
-	return Send(h, msg, w, reinterpret_cast<sptr_t>(static_cast<const void*>(text.c_str())));
+  Send(h, M::SetText, 0, reinterpret_cast<WinLParam>(reinterpret_cast<const void*>(text.Chz())));
 }
 
-void Editor::SetText(HWND h, std::string const& text)
+tString Editor::GetText(WinHwnd h)
 {
-	Send(h, static_cast<unsigned>(M::SetText), 0,
-		reinterpret_cast<sptr_t>(static_cast<const void*>(text.c_str())));
+  int len = int(Send(h, M::GetTextLength));
+  tString out;
+  if (len > 0)
+  {
+    out.SetLength(len);
+    Scintilla::TextRange tr{};
+    tr.chrg.cpMin = 0;
+    tr.chrg.cpMax = len;
+    tr.lpstrText = out.Txt();
+    Send(h, M::GetTextRange, 0, reinterpret_cast<WinLParam>(&tr));
+    int copied = int(tr.chrg.cpMax - tr.chrg.cpMin);
+    if (copied < len) out.SetLength(copied, false);
+  }
+  return out;
 }
 
-std::string Editor::GetText(HWND h)
+void Editor::SetReadOnly(WinHwnd h, bool readOnly)
 {
-	sptr_t len = Send(h, static_cast<unsigned>(M::GetTextLength));
-	if (len <= 0)
-		return {};
-	std::string out;
-	out.resize(static_cast<size_t>(len));
-	Scintilla::TextRange tr{};
-	tr.chrg.cpMin = 0;
-	tr.chrg.cpMax = len;
-	tr.lpstrText = out.data();
-	Send(h, static_cast<unsigned>(M::GetTextRange), 0,
-		reinterpret_cast<sptr_t>(static_cast<const void*>(&tr)));
-	out.resize(static_cast<size_t>(tr.chrg.cpMax - tr.chrg.cpMin));
-	return out;
+  Send(h, M::SetReadOnly, readOnly ? 1 : 0);
 }
 
-void Editor::SetReadOnly(HWND h, bool b)
+void Editor::SetLexer(WinHwnd h, int lexer)
 {
-	Send(h, static_cast<unsigned>(M::SetReadOnly), b ? 1 : 0, 0);
+  if (lexer < 0) return; // SCLEX_NULL: leave as plain text.
+  const char* name = LexerNameFromID(lexer);
+  if (!name) return;
+  ILexer5* lex = CreateLexer(name);
+  if (!lex) return;
+  Send(h, M::SetILexer, 0, reinterpret_cast<WinLParam>(lex));
 }
 
-int Editor::LineCount(HWND h)
+void Editor::SetTabWidth(WinHwnd h, int width)
 {
-	return static_cast<int>(Send(h, static_cast<unsigned>(M::GetLineCount)));
+  Send(h, M::SetTabWidth, width);
+  Send(h, M::SetIndent, width);
 }
 
-int Editor::FirstVisibleLine(HWND h)
+WinLResult Editor::Send(WinHwnd h, int message, WinWParam w, WinLParam l)
 {
-	return static_cast<int>(Send(h, static_cast<unsigned>(M::GetFirstVisibleLine)));
+  return SendMessageW(h, message, w, l);
 }
 
-} // namespace tacentmerge
+WinLResult Editor::Send(WinHwnd h, Scintilla::Message msg, WinWParam w, WinLParam l)
+{
+  return Send(h, static_cast<int>(msg), w, l);
+}
+
+int Editor::GetLineCount(WinHwnd h)
+{
+  return int(Send(h, M::GetLineCount));
+}
+
+int Editor::FirstVisibleLine(WinHwnd h)
+{
+  return int(Send(h, M::GetFirstVisibleLine));
+}
+
+void Editor::EnsureLineVisible(WinHwnd h, int line)
+{
+  Send(h, M::EnsureVisible, line);
+}
+
+void Editor::SetVerticalScroll(WinHwnd h, int pos)
+{
+  Send(h, M::SetFirstVisibleLine, pos);
+}
+
+void Editor::SetCaretLine(WinHwnd h, int line)
+{
+  int pos = int(Send(h, M::PositionFromLine, line));
+  Send(h, M::SetCurrentPos, pos);
+}
+
+void Editor::ChangeFold(WinHwnd h, int line, bool folded)
+{
+  Send(h, M::SetFoldExpanded, line, folded ? 1 : 0);
+}
+
+int Editor::GetFold(WinHwnd h, int line)
+{
+  return int(Send(h, M::GetFoldExpanded, line));
+}
+
+void Editor::SetFoldDisplayText(WinHwnd h, tString const& text)
+{
+  Send(h, M::SetDefaultFoldDisplayText, 0, reinterpret_cast<WinLParam>(reinterpret_cast<const void*>(text.Chz())));
+}
+
+void Editor::MarginSetMask(WinHwnd h, int mask)
+{
+  Send(h, M::SetMarginMaskN, 2, mask);
+}
+
+void Editor::MarginSetWidth(WinHwnd h, int width)
+{
+  Send(h, M::SetMarginWidthN, 2, width);
+}
+
+void Editor::SetMarginType(WinHwnd h, int type)
+{
+  Send(h, M::SetMarginTypeN, 2, type);
+}

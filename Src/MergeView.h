@@ -1,97 +1,92 @@
-// MergeView.h - the merge content: A / Base / B / Result panels + bifurcating strips
-#ifndef TM_MERGEVIEW_H
-#define TM_MERGEVIEW_H
-
+#pragma once
+#include <Foundation/tPlatform.h>
+#if defined(PLATFORM_WINDOWS)
 #include <windows.h>
-#include <string>
-#include <vector>
+#endif
+#include <Foundation/tString.h>
+#include <Foundation/tArray.h>
 #include "Diff.h"
 
-namespace tacentmerge
-{
+// Which logical panel a window belongs to.
+enum class MvPanel { Remote, Common, Local, Result };
 
-enum class PanelKind { A, Base, B, Result };
-
-// One model row's span in the strip (line coordinates of two editors).
-struct MvBlock
+struct MvPanelState
 {
-	int l0 = 0, l1 = 0;		// span in the anchor editor (lines)
-	int o0 = 0, o1 = 0;		// span in the other editor (valid if other is set)
-	int side = 0;			// 0 common, 1 A, 2 B
+  WinHwnd hwnd = nullptr;
+  tString path;
+  bool collapsed = false;
+  bool readOnly = true;
+  // Map of source line -> display line while collapsed; -1 for placeholder rows.
+  // Identity while expanded (left empty).
+  tArray<int> srcToDisp;
+  tArray<int> dispToSrc;
+  tArray<int> hunkLine; // per source line: 1 if part of a differing hunk.
 };
 
-// One bifurcating strip between two panels.
-struct MvStrip
-{
-	HWND hwnd = nullptr;
-	HWND anchor = nullptr;		// editor whose line coordinates the strip uses
-	HWND other = nullptr;		// right-hand A/B editor, if any
-	bool leftIsSide = false;	// left neighbour is an A/B panel
-	bool rightIsSide = false;	// right neighbour is an A/B panel
-	std::vector<MvBlock> blocks;
-};
-
+// The merge view: side panels (remote/local), an optional middle (common base,
+// merge result or both with flip), and diff "strips" painted in the gaps.
 class MergeView
 {
 public:
-	MergeView(HWND parent,
-		std::wstring const& pathA, std::string const& textA,
-		std::wstring const& pathBase, std::string const& textBase,
-		std::wstring const& pathB, std::string const& textB,
-		bool threeWay);
-	~MergeView();
+  MergeView(WinHwnd parent, tString const& fontName,
+            tString const& remotePath, tString const& remoteText,
+            tString const& commonPath, tString const& commonText,
+            tString const& localPath, tString const& localText,
+            int mode, bool resultPanel);
+  ~MergeView();
 
-	void SetLayout(int panels);
-	int Layout() const { return layout_; }
-	void OnSize();
-	void OnNotify(HWND from, int code);
-	void ExpandPanel(PanelKind side);
-	void CollapseAll();
-	bool PanelCollapsed(PanelKind side) const;
-	bool AnyCollapsed() const;
-	bool OwnsWindow(HWND h) const;
-	std::string ResultText() const;
-	void SetResultPath(std::wstring p);
-	std::wstring ResultPath() const { return result_.path; }
-	std::wstring PathA() const { return a_.path; }
-	std::wstring PathB() const { return b_.path; }
-	std::wstring PathBase() const { return base_.path; }
-	DiffStats Stats() const { return stats_; }
-	bool ThreeWay() const { return threeWay_; }
+  WinHwnd Parent() const { return parent_; }
+  void OnSize();
+  void OnNotify(WinHwnd from, int code);
+  void DrawStrips();
+  bool OwnsWindow(WinHwnd h) const;
+
+  int Mode() const { return mode_; }
+  bool HasResult() const;
+  tString ResultText() const;
+  void SetResultText(tString const& text);
+  bool ResultDirty(tString const& initial) const { return ResultText() != initial; }
+
+  // 3-way auto merge: combines remote and local over the common base.
+  bool CanAutoMerge() const { return mode_ == 3; }
+  int AutoMerge(int& numConflicts);
+
+  // 3-way + --resultpanel: the middle can show the base or the result.
+  bool CanFlip() const { return mode_ == 3 && resultPanel_; }
+  bool ShowingBase() const { return showingBase_; }
+  void Flip();
+
+  void ExpandPanel(MvPanel p);
+  void CollapsePanel(MvPanel p);
+  void CollapseAll();
+  bool AnyCollapsed() const;
+
+  DiffStats Stats() const;
+  tString TitleText() const;
+  MvPanelState const& Panel(MvPanel p) const;
 
 private:
-	struct PanelData
-	{
-		HWND hwnd = nullptr;
-		std::wstring path;
-		std::string text;
-		bool fileReadOnly = false;
-		bool collapsed = false;
-		std::vector<int> dispToSrc;
-	};
+  void BuildPanels();
+  void ApplyThemeTo(WinHwnd h, tString const& path);
+  void DrawSideStrip(HDC dc, MvPanel side, WinRect const& gap);
+  void RebuildDiff();
+  void ExpandPanelCore(MvPanel p);
+  int FirstVisibleSourceLine(MvPanelState const& p) const;
+  void SyncScrolls(MvPanel from);
 
-	void BuildLayout();
-	void RecomputeStrip(MvStrip& st);
-	void ComputeModel();
-	void RebuildSide(PanelKind side);
-	void SyncScrolls(HWND source = nullptr);
-	void InvalidateStrips();
-	PanelData& PanelRef(PanelKind k);
-	Side SideOf(PanelKind k) const;
+  WinHwnd parent_ = nullptr;
+  tString fontName_;
+  tString textRemote_, textCommon_, textLocal_; // Original input texts.
+  int mode_ = 0;
+  bool resultPanel_ = false;
 
-	HWND parent_ = nullptr;
-	bool threeWay_ = false;
-	int layout_ = 2;
-	std::vector<int> slots_;		// -1 = strip, else panel index 0=A 1=Base 2=B 3=Result
-	PanelData a_, base_, b_, result_;
-	std::vector<Row> rows_;
-	DiffStats stats_{};
-	std::vector<std::string> aLines_, bLines_;
-	std::vector<MvStrip> strips_;
-	bool rebuilding_ = false;
-	bool syncingScroll_ = false;    // re-entry guard: we are setting a panel scroll
+  MvPanelState remote_, common_, local_, result_;
+  bool resultActive_ = false;   // true if a result window exists (or 1-way local IS the result)
+  bool showingBase_ = false;    // 3-way + resultPanel: middle shows the common base?
+  tArray<Row> rows_;            // diff rows between remote (A) and local (B)
+  bool scrolling_ = false;
+
+  // Last computed layout (parent-relative rects of the visible panels, in order).
+  tArray<int> slotPanels_;      // MvPanel values or -1 for strips
+  tArray<WinRect> slotRects_;
 };
-
-} // namespace tacentmerge
-
-#endif // TM_MERGEVIEW_H
