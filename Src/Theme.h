@@ -61,4 +61,13 @@ namespace Theme
 
   // Make the OS title bar (non-client area) dark or light. No-op off-Windows.
   void ApplyTitleBar(WinHwnd h, bool dark);
+
+  // Apply the dark/light chrome theme to everything the app owns:
+  //   * the HMENU (top menu bar + popup menus),
+  //   * the top-level window (non-client / title bar), and
+  //   * every child window (the Scintilla panels), so their native
+  //     scrollbars are drawn dark instead of the default light.
+  // Call this once the menu and panels have been created, and again after
+  // any change to the window or panel set. No-op off-Windows.
+  void ApplyWindowTheme(WinHwnd h, bool dark);
 }

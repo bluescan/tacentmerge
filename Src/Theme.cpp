@@ -177,18 +177,57 @@ namespace Theme
     Editor::Send(h, M::StyleSetBack, 31, ToRef(c.marginBackground));
   }
 
-  void ApplyTitleBar(WinHwnd h, bool dark)
+  static void SetDarkModeAttr(WinHwnd h, bool dark)
   {
-#if defined(PLATFORM_WINDOWS)
     if (!h) return;
-    // Make the OS title bar (non-client area) dark or light. Same approach as
-    // tacentview: DWMWA_USE_IMMERSIVE_DARK_MODE (19) and its v2 variant (20)
-    // are both set; Windows >= 11 uses 20, Windows 10 uses 19.
+    // DWMWA_USE_IMMERSIVE_DARK_MODE. Same approach as tacentview: both the
+    // Win10-era value (19) and the Win11 value (20) are set so the right one
+    // takes effect regardless of the OS build.
     const int DWMWA_USE_IMMERSIVE_DARK_MODE_A = 19;
     const int DWMWA_USE_IMMERSIVE_DARK_MODE_B = 20;
     BOOL b = dark ? TRUE : FALSE;
     DwmSetWindowAttribute(h, DWMWA_USE_IMMERSIVE_DARK_MODE_A, &b, sizeof(b));
     DwmSetWindowAttribute(h, DWMWA_USE_IMMERSIVE_DARK_MODE_B, &b, sizeof(b));
+  }
+
+  static BOOL CALLBACK SetDarkOnChild(WinHwnd child, WinLParam lp)
+  {
+    SetDarkModeAttr(child, *reinterpret_cast<bool*>(lp));
+    return TRUE;
+  }
+
+  void ApplyTitleBar(WinHwnd h, bool dark)
+  {
+#if defined(PLATFORM_WINDOWS)
+    if (!h) return;
+    SetDarkModeAttr(h, dark);
 #endif
   }
+
+#if defined(PLATFORM_WINDOWS)
+  // Darken (or lighten) the whole set of UI elements the app owns:
+  //   * the HMENU        -> top menu bar + dropdown menus,
+  //   * the top window   -> non-client / title bar,
+  //   * every child win  -> the Scintilla panels, so their native scrollbars
+  //                         render in the dark theme instead of default light.
+  // Setting the attribute on the HMENU (not just the HWND) is what makes the
+  // menu bar dark on Windows 10/11; setting it on each child window is what
+  // makes their scrollbars dark.
+  void ApplyWindowTheme(WinHwnd h, bool dark)
+  {
+    if (!h) return;
+
+    // 1. The attached menu (menu bar + popups).
+    HMENU menu = GetMenu(h);
+    if (menu) SetDarkModeAttr(reinterpret_cast<WinHwnd>(menu), dark);
+
+    // 2. The top-level window itself (title bar / non-client area).
+    SetDarkModeAttr(h, dark);
+
+    // 3. Every child window (the panels), for their scrollbars.
+    EnumChildWindows(h, &SetDarkOnChild, reinterpret_cast<WinLParam>(&dark));
+  }
+#else
+  void ApplyWindowTheme(WinHwnd h, bool dark) { (void)h; (void)dark; }
+#endif
 }

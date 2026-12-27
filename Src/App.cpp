@@ -187,7 +187,8 @@ bool App::Launch(AppConfig const& cfg)
     nullptr);
   if (!hwnd_) return false;
   sHwnd = hwnd_;
-  Theme::ApplyTitleBar(hwnd_, themeMode_ == Theme::Dark);
+  bool dark = (themeMode_ == Theme::Dark);
+  Theme::ApplyTitleBar(hwnd_, dark);
 
   view_ = new MergeView(hwnd_, cfg_.fontName, themeMode_,
                         cfg_.fileRemote, cfg_.textRemote,
@@ -197,6 +198,9 @@ bool App::Launch(AppConfig const& cfg)
 
   BuildMenu();
   BuildButtons();
+  // Now that the menu and panels exist, darken the menu bar, popup menus and
+  // the panels' native scrollbars to match the theme.
+  Theme::ApplyWindowTheme(hwnd_, dark);
   initialResult_ = view_->HasResult() ? view_->ResultText() : tString();
   WideText(hwnd_, view_->TitleText());
   view_->OnSize();
@@ -292,10 +296,10 @@ void App::SetTheme(Theme::Mode mode)
   // Re-style every editor panel and repaint the diff strips.
   if (view_) view_->SetTheme(mode);
 
-  // Match the OS title bar to the theme (dark/light non-client area).
+  // Match the OS chrome (title bar, menu bar and panel scrollbars) to the theme.
   if (hwnd_)
   {
-    Theme::ApplyTitleBar(hwnd_, mode == Theme::Dark);
+    Theme::ApplyWindowTheme(hwnd_, mode == Theme::Dark);
     // The window-class background brush is fixed at creation; refresh the
     // client area so it picks up the right colour.
     InvalidateRect(hwnd_, nullptr, TRUE);
