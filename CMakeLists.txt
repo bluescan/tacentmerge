@@ -66,6 +66,8 @@ add_executable(
 	Src/Merge.h
 	Src/MergeView.cpp
 	Src/MergeView.h
+	Src/ScrollbarStrip.cpp
+	Src/ScrollbarStrip.h
 	Src/TacentMerge.cpp
 	Src/Theme.cpp
 	Src/Theme.h

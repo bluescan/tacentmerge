@@ -8,9 +8,9 @@
       "request": "launch",
       "program": "${command:cmake.buildDirectory}/MergeInstall/tacentmerge",
       "args": [
-        "C:/ClinePads/Task20261226_MergeFeatures/repro/remote.txt",
-        "C:/ClinePads/Task20261226_MergeFeatures/repro/base.txt",
-        "C:/ClinePads/Task20261226_MergeFeatures/repro/local.txt"
+        "C:/ClinePads/Task20261226_MergeTheme/bigfiles/remote.txt",
+        "C:/ClinePads/Task20261226_MergeTheme/bigfiles/common.txt",
+        "C:/ClinePads/Task20261226_MergeTheme/bigfiles/local.txt"
       ],
       "stopAtEntry": false,
       "cwd": "${workspaceFolder}",
@@ -32,9 +32,9 @@
       "request": "launch",
       "program": "${command:cmake.buildDirectory}/MergeInstall/tacentmerge.exe",
       "args": [
-        "C:/ClinePads/Task20261226_MergeFeatures/repro/remote.txt",
-        "C:/ClinePads/Task20261226_MergeFeatures/repro/base.txt",
-        "C:/ClinePads/Task20261226_MergeFeatures/repro/local.txt"
+        "C:/ClinePads/Task20261226_MergeTheme/bigfiles/remote.txt",
+        "C:/ClinePads/Task20261226_MergeTheme/bigfiles/common.txt",
+        "C:/ClinePads/Task20261226_MergeTheme/bigfiles/local.txt"
       ],
       "stopAtEntry": false,
       "cwd": "${workspaceFolder}",

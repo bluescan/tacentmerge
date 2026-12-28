@@ -14,6 +14,7 @@ public:
   static void SetText(WinHwnd h, tString const& text);
   static tString GetText(WinHwnd h);
   static void SetReadOnly(WinHwnd h, bool readOnly);
+  static void SetVerticalScrollbarVisible(WinHwnd h, bool visible);
   static void SetLexer(WinHwnd h, int lexer);
   static void SetTabWidth(WinHwnd h, int width);
   static WinLResult Send(WinHwnd h, int message, WinWParam w = 0, WinLParam l = 0);

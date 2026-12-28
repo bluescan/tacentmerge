@@ -14,6 +14,7 @@ enum class MvPanel { Remote, Common, Local, Result };
 struct MvPanelState
 {
   WinHwnd hwnd = nullptr;
+  WinHwnd sb = nullptr;         // owner-drawn scrollbar strip (sibling of hwnd)
   tString path;
   bool collapsed = false;
   bool readOnly = true;
@@ -64,8 +65,10 @@ public:
   bool AnyCollapsed() const;
 
   DiffStats Stats() const;
-  // Recompute and publish the per-panel diff markers for the scrollbars.
-  void RefreshScrollbarMarkers();
+  // Recompute the per-panel diff markers and push them to the strips.
+  void RefreshStrips();
+  // Repaint every strip (e.g. after a panel scrolls, so thumbs stay in sync).
+  void InvalidateStrips();
   tString TitleText() const;
   MvPanelState const& Panel(MvPanel p) const;
 

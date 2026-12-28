@@ -1,5 +1,6 @@
 #include "MergeView.h"
 #include "Editor.h"
+#include "ScrollbarStrip.h"
 #include "Theme.h"
 #include "Merge.h"
 #include <windows.h>
@@ -47,6 +48,14 @@ MergeView::MergeView(WinHwnd parent, tString const& fontName, Theme::Mode theme,
 
 MergeView::~MergeView()
 {
+  if (remote_.sb) DestroyWindow(remote_.sb);
+  if (common_.sb) DestroyWindow(common_.sb);
+  if (local_.sb) DestroyWindow(local_.sb);
+  if (result_.sb) DestroyWindow(result_.sb);
+  if (remote_.hwnd) DestroyWindow(remote_.hwnd);
+  if (common_.hwnd) DestroyWindow(common_.hwnd);
+  if (local_.hwnd) DestroyWindow(local_.hwnd);
+  if (result_.hwnd) DestroyWindow(result_.hwnd);
   if (remote_.hwnd) DestroyWindow(remote_.hwnd);
   if (common_.hwnd) DestroyWindow(common_.hwnd);
   if (local_.hwnd) DestroyWindow(local_.hwnd);
@@ -55,51 +64,53 @@ MergeView::~MergeView()
 
 void MergeView::BuildPanels()
 {
-  auto CreatePanel = [this](tString const& path, tString const& text, bool readOnly) -> WinHwnd
+  auto CreatePanel = [this](MvPanelState* P, tString const& path, tString const& text, bool readOnly)
   {
-    WinHwnd h = Editor::Create(parent_);
-    if (!h) return nullptr;
-    ApplyThemeTo(h, path);
-    Editor::SetText(h, text);
-    Editor::SetReadOnly(h, readOnly);
-    // Keep the native vertical scrollbar (created via WS_VSCROLL): it is
-    // subclassed by Theme::ApplyWindowTheme to draw with the theme and to show
-    // the diff markers, and it gives the user a working scroll bar to drag.
-    Editor::Send(h, M::SetCurrentPos, 0);
-    return h;
+    P->path = path;
+    P->hwnd = Editor::Create(parent_);
+    if (!P->hwnd) return;
+    ApplyThemeTo(P->hwnd, path);
+    Editor::SetText(P->hwnd, text);
+    Editor::SetReadOnly(P->hwnd, readOnly);
+    // The native vertical scrollbar is replaced by our own owner-drawn strip
+    // (ScrollStrip), so hide it. Wheel/keyboard scrolling still work in
+    // Scintilla, and the strip handles drag/track-click scrolling.
+    Editor::SetVerticalScrollbarVisible(P->hwnd, false);
+    P->sb = ScrollbarStrip::Create(parent_, P->hwnd, themeMode_);
+    Editor::Send(P->hwnd, M::SetCurrentPos, 0);
   };
 
   if (mode_ == 1)
   {
-    local_.hwnd = CreatePanel(local_.path, textLocal_, false);
+    CreatePanel(&local_, local_.path, textLocal_, false);
     local_.readOnly = false;
   }
   else if (mode_ == 2)
   {
-    remote_.hwnd = CreatePanel(remote_.path, textRemote_, true);
-    local_.hwnd = CreatePanel(local_.path, textLocal_, true);
+    CreatePanel(&remote_, remote_.path, textRemote_, true);
+    CreatePanel(&local_, local_.path, textLocal_, true);
     if (resultPanel_)
     {
       // The result starts out equal to fileLocal; it is the only editable panel.
-      result_.hwnd = CreatePanel(local_.path, textLocal_, false);
+      CreatePanel(&result_, local_.path, textLocal_, false);
       result_.readOnly = false;
     }
   }
   else
   {
-    remote_.hwnd = CreatePanel(remote_.path, textRemote_, true);
-    local_.hwnd = CreatePanel(local_.path, textLocal_, true);
+    CreatePanel(&remote_, remote_.path, textRemote_, true);
+    CreatePanel(&local_, local_.path, textLocal_, true);
     if (resultPanel_)
     {
-      common_.hwnd = CreatePanel(common_.path, textCommon_, true);
-      result_.hwnd = CreatePanel(local_.path, textCommon_, false);
+      CreatePanel(&common_, common_.path, textCommon_, true);
+      CreatePanel(&result_, local_.path, textCommon_, false);
       result_.readOnly = false;
       showingBase_ = true;
     }
     else
     {
       // The middle IS the merge result; it starts out equal to the common base.
-      result_.hwnd = CreatePanel(local_.path, textCommon_, false);
+      CreatePanel(&result_, local_.path, textCommon_, false);
       result_.readOnly = false;
     }
   }
@@ -126,7 +137,11 @@ void MergeView::SetTheme(Theme::Mode theme)
   if (themeMode_ == theme) return;
   themeMode_ = theme;
   ApplyThemeToAll();
-  if (parent_) InvalidateRect(parent_, nullptr, false); // repaint strips with new colours
+  if (remote_.sb) ScrollbarStrip::SetTheme(remote_.sb, theme);
+  if (common_.sb) ScrollbarStrip::SetTheme(common_.sb, theme);
+  if (local_.sb)  ScrollbarStrip::SetTheme(local_.sb, theme);
+  if (result_.sb) ScrollbarStrip::SetTheme(result_.sb, theme);
+  if (parent_) InvalidateRect(parent_, nullptr, false);
 }
 
 void MergeView::RebuildDiff()
@@ -277,32 +292,57 @@ void MergeView::OnSize()
     return nullptr;
   };
 
-  // Lay the panels out edge-to-edge. Each editor owns its own (owner-drawn)
-  // vertical scrollbar, so no gap is left for the old diff "strips".
-  int editorW = W / nPanels;
-  if (editorW < 40) editorW = 40;
+  // Each panel cell holds the editor plus a thin owner-drawn scrollbar strip on
+  // its right edge.
+  auto SbFor = [this](MvPanel p) -> WinHwnd
+  {
+    switch (p)
+    {
+      case MvPanel::Remote: return remote_.sb;
+      case MvPanel::Common: return common_.sb;
+      case MvPanel::Local:  return local_.sb;
+      case MvPanel::Result: return result_.sb;
+    }
+    return nullptr;
+  };
+
+  int stripW = ScrollbarStrip::Width();
+  int cellW = W / nPanels;
+  if (cellW < 60) cellW = 60;
   int x = 0;
   for (int i = 0; i < nPanels; i++)
   {
+    int w = (i == nPanels - 1) ? (W - x) : cellW; // last panel absorbs rounding
     WinHwnd h = HwndFor(panels[i]);
-    int w = (i == nPanels - 1) ? (W - x) : editorW; // last panel absorbs rounding
-    if (h) SetWindowPos(h, nullptr, x, 0, w, H, SWP_NOZORDER);
+    WinHwnd sb = SbFor(panels[i]);
+    int editorW = w - stripW;
+    if (editorW < 20) editorW = 20;
+    if (h) SetWindowPos(h, nullptr, x, 0, editorW, H, SWP_NOZORDER);
+    if (sb) SetWindowPos(sb, nullptr, x + w - stripW, 0, stripW, H, SWP_NOZORDER);
     x += w;
   }
 
-  // Show the panels in this layout and hide any that are not part of it (the
+  // Show the panels (and their strips) in this layout, hide the rest (the
   // middle base/result pair toggles with Flip()).
-  WinHwnd all[4] = { remote_.hwnd, common_.hwnd, local_.hwnd, result_.hwnd };
+  struct HPair { WinHwnd ed; WinHwnd sb; };
+  HPair all[4] = {
+    { remote_.hwnd, remote_.sb },
+    { common_.hwnd, common_.sb },
+    { local_.hwnd,  local_.sb },
+    { result_.hwnd, result_.sb },
+  };
   for (int i = 0; i < 4; i++)
   {
-    if (!all[i]) continue;
+    if (!all[i].ed && !all[i].sb) continue;
     bool vis = false;
     for (int j = 0; j < nPanels; j++)
-      if (HwndFor(panels[j]) == all[i]) { vis = true; break; }
-    ShowWindow(all[i], vis ? SW_SHOWNOACTIVATE : SW_HIDE);
+      if (HwndFor(panels[j]) == all[i].ed) { vis = true; break; }
+    if (all[i].ed) ShowWindow(all[i].ed, vis ? SW_SHOWNOACTIVATE : SW_HIDE);
+    if (all[i].sb) ShowWindow(all[i].sb, vis ? SW_SHOWNOACTIVATE : SW_HIDE);
   }
 
   InvalidateRect(parent_, nullptr, false);
+  InvalidateStrips();
 }
 
 void MergeView::CollapseAll()
@@ -335,7 +375,7 @@ void MergeView::ExpandPanelCore(MvPanel p)
   Editor::Send(P->hwnd, M::SetCurrentPos, 0);
   OnSize();
   InvalidateRect(parent_, nullptr, false);
-  RefreshScrollbarMarkers();
+  RefreshStrips();
 }
 
 void MergeView::CollapsePanel(MvPanel p)
@@ -419,7 +459,7 @@ void MergeView::CollapsePanel(MvPanel p)
   P->hunkLine = hunk;
   OnSize();
   InvalidateRect(parent_, nullptr, false);
-  RefreshScrollbarMarkers();
+  RefreshStrips();
 }
 
 int MergeView::FirstVisibleSourceLine(MvPanelState const& p) const
@@ -431,66 +471,29 @@ int MergeView::FirstVisibleSourceLine(MvPanelState const& p) const
   return p.dispToSrc[firstVis];
 }
 
-void MergeView::RefreshScrollbarMarkers()
+void MergeView::RefreshStrips()
 {
-  auto vscrollOf = [](WinHwnd panel) -> HWND
-  {
-    for (HWND s = FindWindowExW(panel, nullptr, L"ScrollBar", nullptr);
-         s; s = FindWindowExW(panel, s, L"ScrollBar", nullptr))
-      if (!(GetWindowLongPtrW(s, GWL_STYLE) & SBS_HORZ)) return s;
-    return nullptr;
-  };
-
-  auto dbg = [](const char* msg)
-  {
-    FILE* f = fopen("C:\\ClinePads\\Task20261226_MergeTheme\\markers.log", "a");
-    if (f) { fputs(msg, f); fclose(f); }
-  };
-  dbg("=== RefreshScrollbarMarkers enter ===\n");
-  dbg("=== mode_=");
-  { FILE* f = fopen("C:\\ClinePads\\Task20261226_MergeTheme\\markers.log", "a"); if (f){ fprintf(f, "%d\n", mode_); fclose(f);} }
-
+  if (mode_ < 2) return;
   auto apply = [&](MvPanelState const& P, bool isA)
   {
-    { FILE* f = fopen("C:\\ClinePads\\Task20261226_MergeTheme\\markers.log", "a");
-      if (f) { fprintf(f, "apply %s P.hwnd=%p\n", isA ? "A" : "B", (void*)P.hwnd); fclose(f); } }
-    if (!P.hwnd) return;
-    HWND vsc = vscrollOf(P.hwnd);
-    { FILE* f = fopen("C:\\ClinePads\\Task20261226_MergeTheme\\markers.log", "a");
-      if (f) { fprintf(f, "  %s vsc=%p\n", isA ? "A" : "B", (void*)vsc); fclose(f); } }
-    // Diagnostic: dump the child hierarchy (2 levels) so we see the real structure.
-    {
-      auto one = [&](HWND win, int depth)
-      {
-        wchar_t cls[256] = {0}; GetClassNameW(win, cls, 256);
-        LONGLONG st = GetWindowLongPtrW(win, GWL_STYLE);
-        FILE* f = fopen("C:\\ClinePads\\Task20261226_MergeTheme\\markers.log", "a");
-        if (f) { fprintf(f, "%*s%ls(%p) style=0x%llX %s\n", depth * 2, "", cls, (void*)win, st, isA ? "[A]" : "[B]"); fclose(f); }
-      };
-      for (HWND c = FindWindowExW(P.hwnd, nullptr, nullptr, nullptr);
-           c; c = FindWindowExW(P.hwnd, c, nullptr, nullptr))
-      {
-        one(c, 0);
-        for (HWND c2 = FindWindowExW(c, nullptr, nullptr, nullptr);
-             c2; c2 = FindWindowExW(c, c2, nullptr, nullptr))
-          one(c2, 1);
-      }
-    }
-    if (!vsc) return;
+    if (!P.sb) return;
     int total = Editor::GetLineCount(P.hwnd);
     if (total < 1) total = 1;
-    const bool collapsed = (P.srcToDisp.GetNumElements() > 0);
-
-    tArray<float> fracs;
+    bool collapsed = (P.srcToDisp.GetNumElements() > 0);
+    // Remote (side A) unique lines -> deletion colour; local (side B) unique
+    // lines -> addition colour. (git old->new convention: left is "old".)
+    ScrollbarStrip::Mark type = isA ? ScrollbarStrip::Mark::Deletion
+                                    : ScrollbarStrip::Mark::Addition;
+    tArray<ScrollbarStrip::Marker> mks;
     int lastDisp = -1;
     for (int i = 0; i < rows_.GetNumElements(); i++)
     {
       Row const& r = rows_[i];
       if (r.common()) continue;
-      const bool mine = (r.side == Side::A) ? isA : ((r.side == Side::B) && !isA);
+      bool mine = (r.side == Side::A) ? isA : ((r.side == Side::B) && !isA);
       if (!mine) continue;
-      const int s0 = isA ? r.aStart : r.bStart;
-      const int cnt = isA ? r.aCount : r.bCount;
+      int s0 = isA ? r.aStart : r.bStart;
+      int cnt = isA ? r.aCount : r.bCount;
       for (int q = 0; q < cnt; q++)
       {
         int src = s0 + q;
@@ -500,28 +503,24 @@ void MergeView::RefreshScrollbarMarkers()
         if (disp >= total) disp = total - 1;
         if (disp == lastDisp) continue; // a collapsed run folds to one tick
         lastDisp = disp;
-        fracs.Append((float)((disp + 0.5) / total));
+        ScrollbarStrip::Marker mk;
+        mk.frac = (float)((disp + 0.5) / total);
+        mk.type = type;
+        mks.Append(mk);
       }
     }
-    Theme::SetScrollbarMarkers(vsc, fracs.GetElements(), fracs.GetNumElements());
-    {
-      FILE* f = fopen("C:\\ClinePads\\Task20261226_MergeTheme\\markers.log", "a");
-      if (f)
-      {
-        fprintf(f, "%s vsc=%p total=%d count=%d fr=", (isA ? "A" : "B"), (void*)vsc, total, fracs.GetNumElements());
-        float const* fe = fracs.GetElements();
-        for (int i = 0; i < fracs.GetNumElements(); i++) fprintf(f, "%.3f ", fe[i]);
-        fprintf(f, "\n");
-        fclose(f);
-      }
-    }
+    ScrollbarStrip::SetMarkers(P.sb, mks.GetElements(), mks.GetNumElements());
   };
+  apply(remote_, true);
+  apply(local_, false);
+}
 
-  if (mode_ >= 2)
-  {
-    apply(remote_, true);
-    apply(local_, false);
-  }
+void MergeView::InvalidateStrips()
+{
+  if (remote_.sb) ScrollbarStrip::Invalidate(remote_.sb);
+  if (common_.sb) ScrollbarStrip::Invalidate(common_.sb);
+  if (local_.sb)  ScrollbarStrip::Invalidate(local_.sb);
+  if (result_.sb) ScrollbarStrip::Invalidate(result_.sb);
 }
 
 void MergeView::SyncScrolls(MvPanel from)
@@ -582,6 +581,7 @@ void MergeView::OnNotify(WinHwnd from, int code)
         if (!scrolling_) SyncScrolls(which);
       }
     }
-    InvalidateRect(parent_, nullptr, false);
+    // Keep every strip's thumb in sync with its panel's scroll position.
+    InvalidateStrips();
   }
 }

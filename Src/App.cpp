@@ -214,18 +214,12 @@ bool App::Launch(AppConfig const& cfg)
                         cfg_.fileLocal, cfg_.textLocal,
                         cfg_.mode, cfg_.resultPanel);
 
-  auto alog = [](const char* m) { FILE* f = fopen("C:\\ClinePads\\Task20261226_MergeTheme\\markers.log", "a"); if (f) { fputs(m, f); fclose(f); } };
-  alog("APP: before BuildMenu\n");
   BuildMenu();
-  alog("APP: after BuildMenu\n");
   BuildButtons();
-  alog("APP: after BuildButtons\n");
-  // Now that the menu and panels exist, darken the menu bar, popup menus and
-  // the panels' native scrollbars to match the theme.
+  // Now that the menu and panels exist, darken the menu bar and popup menus
+  // to match the theme.
   Theme::ApplyWindowTheme(hwnd_, dark);
-  alog("APP: after ApplyWindowTheme\n");
-  if (view_) view_->RefreshScrollbarMarkers();
-  alog("APP: after RefreshScrollbarMarkers\n");
+  if (view_) view_->RefreshStrips();
   initialResult_ = view_->HasResult() ? view_->ResultText() : tString();
   WideText(hwnd_, view_->TitleText());
   view_->OnSize();

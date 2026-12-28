@@ -56,6 +56,11 @@ void Editor::SetReadOnly(WinHwnd h, bool readOnly)
   Send(h, M::SetReadOnly, readOnly ? 1 : 0);
 }
 
+void Editor::SetVerticalScrollbarVisible(WinHwnd h, bool visible)
+{
+  Send(h, M::SetVScrollBar, visible ? 1 : 0);
+}
+
 void Editor::SetLexer(WinHwnd h, int lexer)
 {
   if (lexer < 0) return; // SCLEX_NULL: leave as plain text.

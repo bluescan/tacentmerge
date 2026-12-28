@@ -41,6 +41,9 @@ namespace Theme
     tColour4b stripRed;
     tColour4b stripGreen;
     tColour4b stripThumb;
+    tColour4b stripTrack;
+    tColour4b stripBorder;
+    tColour4b stripAmber;
   };
 
   // The two named tables (VSCode-like).
@@ -63,18 +66,10 @@ namespace Theme
   // Make the OS title bar (non-client area) dark or light. No-op off-Windows.
   void ApplyTitleBar(WinHwnd h, bool dark);
 
-  // Apply the dark/light chrome theme to everything the app owns:
-  //   * the HMENU (top menu bar + popup menus),
+  // Apply the dark/light chrome theme to the window chrome the app owns:
   //   * the top-level window (non-client / title bar), and
-  //   * every child window (the Scintilla panels), so their native
-  //     scrollbars are drawn dark instead of the default light.
+  //   * the HMENU (top menu bar + popup menus).
   // Call this once the menu and panels have been created, and again after
   // any change to the window or panel set. No-op off-Windows.
   void ApplyWindowTheme(WinHwnd h, bool dark);
-
-  // Store the diff markers for a panel's scrollbar as a list of track
-  // fractions (0 = top/left, 1 = bottom/right). The owner-drawn scrollbar
-  // paints a small tick at each one so the diffs are visible at a glance.
-  // Passing count 0 clears the stored markers for that scrollbar.
-  void SetScrollbarMarkers(WinHwnd scroll, float const* fracs, int count);
 }
