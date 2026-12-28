@@ -37,6 +37,7 @@ namespace Theme
       tColour4b(236, 238, 242),  // stripNeutral
       tColour4b(245, 165, 165),  // stripRed
       tColour4b(150, 215, 150),  // stripGreen
+      tColour4b(168, 168, 176),  // stripThumb
     };
 
     // VSCode-like Dark table (the default).
@@ -62,6 +63,7 @@ namespace Theme
       tColour4b(50, 50, 55),     // stripNeutral
       tColour4b(95, 52, 52),     // stripRed
       tColour4b(45, 78, 45),     // stripGreen
+      tColour4b(112, 112, 124),  // stripThumb
     };
   }
 
@@ -157,7 +159,9 @@ namespace Theme
     // Caret / selection.
     Editor::Send(h, M::SetCaretFore,     ToRef(c.caret));
     Editor::Send(h, M::SetSelBack,       1, ToRef(c.selection));
-    Editor::Send(h, M::SetSelAlpha,      255);
+    // Keep the selection a semi-transparent highlight (not an opaque fill) so
+    // the selected text stays readable instead of being covered by a solid band.
+    Editor::Send(h, M::SetSelAlpha,      (mode == Dark) ? 170 : 230);
     Editor::Send(h, M::SetCaretLineBack, 1, ToRef(c.caretLine));
 
     // Line number margin.
@@ -190,12 +194,6 @@ namespace Theme
     DwmSetWindowAttribute(h, DWMWA_USE_IMMERSIVE_DARK_MODE_B, &b, sizeof(b));
   }
 
-  static BOOL CALLBACK SetDarkOnChild(WinHwnd child, WinLParam lp)
-  {
-    SetDarkModeAttr(child, *reinterpret_cast<bool*>(lp));
-    return TRUE;
-  }
-
   void ApplyTitleBar(WinHwnd h, bool dark)
   {
 #if defined(PLATFORM_WINDOWS)
@@ -205,27 +203,202 @@ namespace Theme
   }
 
 #if defined(PLATFORM_WINDOWS)
+  // --- Owner-drawn scrollbars ---------------------------------------------
+  // On Windows 11 (26xxx) DWMWA_USE_IMMERSIVE_DARK_MODE darkens the top-level
+  // title bar but is IGNORED for the scrollbars of WS_CHILD windows. A
+  // standalone test confirmed this: the title bar went dark while a child
+  // control's WS_VSCROLL scrollbar stayed light. So we subclass each panel's
+  // native scrollbar and paint it with the theme colours ourselves. Every
+  // message but WM_PAINT is forwarded to the original procedure, so the
+  // scrollbar keeps working (arrows, drag, track clicks) exactly as before.
+
+  static bool sChromeDark = true;
+  static const WinLongPtr kSbMark = 0x5342524B; // 'SBRL'
+
+  // --- Diff markers on the scrollbars -------------------------------------
+  // Per-scrollbar list of track fractions (0..1) where diffs occur. The app
+  // (MergeView) sets these from the diff; DarkScrollBarProc paints a small tick
+  // at each one. A fixed-size table is plenty (a few panels, one vscroll each).
+  struct SbMarker { WinHwnd h; int n; float* frac; }; // frac is heap, length n
+  static SbMarker sMk[16];
+  static int sMkN = 0;
+
+  static void StoreMk(WinHwnd scroll, float const* fr, int n)
+  {
+    if (n < 0) n = 0;
+    auto set = [&](SbMarker& m)
+    {
+      delete[] m.frac;
+      m.n = n;
+      m.frac = (n > 0) ? new float[n] : nullptr;
+      if (n > 0) for (int q = 0; q < n; q++) m.frac[q] = fr[q];
+    };
+    for (int i = 0; i < sMkN; i++)
+      if (sMk[i].h == scroll) { set(sMk[i]); return; }
+    if (sMkN < 16) { sMk[sMkN].h = scroll; set(sMk[sMkN]); sMkN++; }
+  }
+
+  static float const* FindMk(WinHwnd scroll, int& n)
+  {
+    for (int i = 0; i < sMkN; i++)
+      if (sMk[i].h == scroll) { n = sMk[i].n; return sMk[i].frac; }
+    n = 0;
+    return nullptr;
+  }
+
+  void SetScrollbarMarkers(WinHwnd scroll, float const* fr, int n)
+  {
+    StoreMk(scroll, fr, n);
+  }
+
+  static void FillTri(HDC hdc, POINT tri[3], COLORREF col)
+  {
+    HBRUSH b = CreateSolidBrush(col);
+    HPEN pen = CreatePen(PS_SOLID, 1, col);
+    HGDIOBJ ob = SelectObject(hdc, b);
+    HGDIOBJ op = SelectObject(hdc, pen);
+    Polygon(hdc, tri, 3);
+    SelectObject(hdc, op);
+    SelectObject(hdc, ob);
+    DeleteObject(b);
+    DeleteObject(pen);
+  }
+
+  static LRESULT CALLBACK DarkScrollBarProc(WinHwnd sb, UINT msg, WinWParam w, WinLParam l)
+  {
+    if (msg == WM_PAINT)
+    {
+      PAINTSTRUCT ps{};
+      HDC hdc = BeginPaint(sb, &ps);
+      RECT rc{}; GetClientRect(sb, &rc);
+      const int W = rc.right - rc.left;
+      const int H = rc.bottom - rc.top;
+      const bool vert = (GetWindowLongPtrW(sb, GWL_STYLE) & SBS_HORZ) == 0;
+
+      const COLORREF track = sChromeDark ? RGB(45, 45, 48)   : RGB(238, 238, 242);
+      const COLORREF thumb = sChromeDark ? RGB(96, 96, 102)  : RGB(196, 196, 202);
+      const COLORREF arrow = sChromeDark ? RGB(150, 150, 155): RGB(110, 110, 118);
+
+      HBRUSH bTrack = CreateSolidBrush(track);
+      FillRect(hdc, &rc, bTrack);
+
+      const int thick = vert ? W : H;  // bar thickness
+      const int len = vert ? H : W;    // full length
+      const int abtn = thick;         // one arrow-button cell ~ thickness
+
+      SCROLLINFO si{}; si.cbSize = sizeof(si); si.fMask = SIF_ALL;
+      GetScrollInfo(sb, SB_CTL, &si);
+      const double denom = (double)(si.nMax - si.nMin + si.nPage);
+      double tPos = 0.0, tLen = 0.0;
+      if (denom > 1.0)
+      {
+        const double usable = (double)(len - 2 * abtn);
+        tPos = (double)(si.nPos - si.nMin) / denom * usable;
+        tLen = (double)(si.nPage) / denom * usable;
+        if (tLen < (double)thick) tLen = (double)thick;
+      }
+      if (tLen > 0.0)
+      {
+        RECT tr{};
+        if (vert)
+        {
+          tr.left = 0; tr.right = W;
+          tr.top = (int)(abtn + tPos); tr.bottom = (int)(abtn + tPos + tLen);
+        }
+        else
+        {
+          tr.top = 0; tr.bottom = H;
+          tr.left = (int)(abtn + tPos); tr.right = (int)(abtn + tPos + tLen);
+        }
+        HBRUSH bThumb = CreateSolidBrush(thumb);
+        FillRect(hdc, &tr, bThumb);
+        DeleteObject(bThumb);
+      }
+
+      if (vert)
+      {
+        POINT up[3] = { { W / 2, 3 }, { W - 3, abtn - 4 }, { 3, abtn - 4 } };
+        POINT dn[3] = { { W / 2, H - 3 }, { 3, H - abtn + 4 }, { W - 3, H - abtn + 4 } };
+        FillTri(hdc, up, arrow);
+        FillTri(hdc, dn, arrow);
+      }
+      else
+      {
+        POINT lf[3] = { { 3, H / 2 }, { abtn - 4, 3 }, { abtn - 4, H - 3 } };
+        POINT rt[3] = { { W - 3, H / 2 }, { W - abtn + 4, H - 3 }, { W - abtn + 4, 3 } };
+        FillTri(hdc, lf, arrow);
+        FillTri(hdc, rt, arrow);
+      }
+
+      // Diff markers: small ticks on the track showing where diffs are. Drawn
+      // last so they stay visible even where the thumb overlaps them.
+      {
+        int mn = 0;
+        float const* mf = FindMk(sb, mn);
+        if (vert && mn > 0)
+        {
+          const COLORREF mk = sChromeDark ? RGB(170, 185, 215) : RGB(110, 125, 155);
+          HBRUSH bMk = CreateSolidBrush(mk);
+          const int margin = (W >= 12) ? W / 4 : 2;
+          for (int i = 0; i < mn; i++)
+          {
+            const int y = (int)(abtn + (double)mf[i] * (len - 2 * abtn));
+            RECT r = { margin, y, W - margin, y + 2 };
+            FillRect(hdc, &r, bMk);
+          }
+          DeleteObject(bMk);
+        }
+      }
+
+      DeleteObject(bTrack);
+      EndPaint(sb, &ps);
+      return 0;
+    }
+    return DefWindowProcW(sb, msg, w, l);
+  }
+
+  static void SubclassScrollbar(HWND sb)
+  {
+    if (!sb) return;
+    if (GetWindowLongPtrW(sb, GWLP_USERDATA) != kSbMark)
+    {
+      SetWindowLongPtrW(sb, GWLP_WNDPROC, (WinLongPtr)&DarkScrollBarProc);
+      SetWindowLongPtrW(sb, GWLP_USERDATA, kSbMark);
+    }
+    InvalidateRect(sb, nullptr, TRUE); // repaint; also refreshes after a theme change
+  }
+
+  static BOOL CALLBACK SubclassScrollsOnChild(HWND child, WinLParam)
+  {
+    HWND sb1 = FindWindowExW(child, nullptr, L"ScrollBar", nullptr);
+    SubclassScrollbar(sb1);
+    HWND sb2 = sb1 ? FindWindowExW(child, sb1, L"ScrollBar", nullptr) : nullptr;
+    SubclassScrollbar(sb2);
+    return TRUE;
+  }
+
   // Darken (or lighten) the whole set of UI elements the app owns:
-  //   * the HMENU        -> top menu bar + dropdown menus,
-  //   * the top window   -> non-client / title bar,
-  //   * every child win  -> the Scintilla panels, so their native scrollbars
-  //                         render in the dark theme instead of default light.
-  // Setting the attribute on the HMENU (not just the HWND) is what makes the
-  // menu bar dark on Windows 10/11; setting it on each child window is what
-  // makes their scrollbars dark.
+  //   * the top window -> title bar / non-client area (DWM immersive dark),
+  //   * the HMENU      -> menu bar (best-effort; a no-op on Win11 26xxx),
+  //   * every panel    -> its native scrollbars (owner-drawn dark/light).
   void ApplyWindowTheme(WinHwnd h, bool dark)
   {
     if (!h) return;
+    sChromeDark = dark;
 
-    // 1. The attached menu (menu bar + popups).
-    HMENU menu = GetMenu(h);
-    if (menu) SetDarkModeAttr(reinterpret_cast<WinHwnd>(menu), dark);
-
-    // 2. The top-level window itself (title bar / non-client area).
+    // Title bar (non-client): DWM immersive dark reliably darkens this.
     SetDarkModeAttr(h, dark);
 
-    // 3. Every child window (the panels), for their scrollbars.
-    EnumChildWindows(h, &SetDarkOnChild, reinterpret_cast<WinLParam>(&dark));
+    // Attached menu bar + popups: best-effort (harmless to set).
+    HMENU menu = GetMenu(h);
+    if (menu)
+    {
+      SetDarkModeAttr(reinterpret_cast<WinHwnd>(menu), dark);
+      DrawMenuBar(h);
+    }
+
+    // Every child panel's native scrollbars: owner-drawn (DWM does not reach them).
+    EnumChildWindows(h, &SubclassScrollsOnChild, 0);
   }
 #else
   void ApplyWindowTheme(WinHwnd h, bool dark) { (void)h; (void)dark; }

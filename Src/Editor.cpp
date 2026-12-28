@@ -18,7 +18,7 @@ WinHwnd Editor::Create(WinHwnd parent)
     0,
     reinterpret_cast<LPCWSTR>(L"SCINTILLA"),
     reinterpret_cast<LPCWSTR>(L""),
-    WS_CHILD | WS_VISIBLE | WS_VSCROLL | WS_HSCROLL | WS_TABSTOP,
+    WS_CHILD | WS_VISIBLE | WS_VSCROLL | WS_TABSTOP,
     0, 0, 100, 100,
     parent,
     nullptr,

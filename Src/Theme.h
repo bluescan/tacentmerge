@@ -40,6 +40,7 @@ namespace Theme
     tColour4b stripNeutral;
     tColour4b stripRed;
     tColour4b stripGreen;
+    tColour4b stripThumb;
   };
 
   // The two named tables (VSCode-like).
@@ -70,4 +71,10 @@ namespace Theme
   // Call this once the menu and panels have been created, and again after
   // any change to the window or panel set. No-op off-Windows.
   void ApplyWindowTheme(WinHwnd h, bool dark);
+
+  // Store the diff markers for a panel's scrollbar as a list of track
+  // fractions (0 = top/left, 1 = bottom/right). The owner-drawn scrollbar
+  // paints a small tick at each one so the diffs are visible at a glance.
+  // Passing count 0 clears the stored markers for that scrollbar.
+  void SetScrollbarMarkers(WinHwnd scroll, float const* fracs, int count);
 }

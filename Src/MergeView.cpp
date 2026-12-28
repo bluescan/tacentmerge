@@ -25,17 +25,6 @@ namespace
     }
     return out;
   }
-
-  // Display line for a source line; identity while expanded.
-  int DispOf(MvPanelState const& p, int src)
-  {
-    if (p.srcToDisp.GetNumElements() == 0) return src;
-    if (src < 0 || src >= p.srcToDisp.GetNumElements()) return -1;
-    return p.srcToDisp[src];
-  }
-
-  // tColour4b (sRGB 0-255) -> Win32 COLORREF.
-  static WinColorRef CRef(tColour4b const& c) { return RGB(c.R, c.G, c.B); }
 }
 
 MergeView::MergeView(WinHwnd parent, tString const& fontName, Theme::Mode theme,
@@ -73,6 +62,9 @@ void MergeView::BuildPanels()
     ApplyThemeTo(h, path);
     Editor::SetText(h, text);
     Editor::SetReadOnly(h, readOnly);
+    // Keep the native vertical scrollbar (created via WS_VSCROLL): it is
+    // subclassed by Theme::ApplyWindowTheme to draw with the theme and to show
+    // the diff markers, and it gives the user a working scroll bar to drag.
     Editor::Send(h, M::SetCurrentPos, 0);
     return h;
   };
@@ -249,205 +241,69 @@ void MergeView::OnSize()
   int H = rc.bottom;
   if (W < 40 || H < 40) return;
 
-  slotPanels_ = tArray<int>();
-  slotRects_ = tArray<WinRect>();
-
+  // The ordered list of visible panels for the current layout. In the 3-way
+  // view the middle is the common base, or the editable result when the result
+  // panel is in use and flipped to it.
+  tArray<MvPanel> panels;
   if (mode_ == 1)
   {
-    slotPanels_.Append((int)MvPanel::Local);
+    panels.Append(MvPanel::Local);
   }
   else if (mode_ == 2)
   {
-    slotPanels_.Append((int)MvPanel::Remote);
-    slotPanels_.Append(-1);
-    if (resultPanel_) slotPanels_.Append((int)MvPanel::Result);
-    slotPanels_.Append(-1);
-    slotPanels_.Append((int)MvPanel::Local);
+    panels.Append(MvPanel::Remote);
+    if (resultPanel_) panels.Append(MvPanel::Result);
+    panels.Append(MvPanel::Local);
   }
   else
   {
-    slotPanels_.Append((int)MvPanel::Remote);
-    slotPanels_.Append(-1);
-    int middle = (resultPanel_ && showingBase_) ? (int)MvPanel::Common : (int)MvPanel::Result;
-    slotPanels_.Append(middle);
-    slotPanels_.Append(-1);
-    slotPanels_.Append((int)MvPanel::Local);
+    panels.Append(MvPanel::Remote);
+    panels.Append((resultPanel_ && showingBase_) ? MvPanel::Common : MvPanel::Result);
+    panels.Append(MvPanel::Local);
   }
 
-  auto HwndFor = [this](int slot) -> WinHwnd
+  int nPanels = panels.GetNumElements();
+  if (nPanels == 0) return;
+
+  auto HwndFor = [this](MvPanel p) -> WinHwnd
   {
-    switch ((MvPanel)slot)
+    switch (p)
     {
       case MvPanel::Remote: return remote_.hwnd;
       case MvPanel::Common: return common_.hwnd;
-      case MvPanel::Local: return local_.hwnd;
+      case MvPanel::Local:  return local_.hwnd;
       case MvPanel::Result: return result_.hwnd;
     }
     return nullptr;
   };
 
-  int n = slotPanels_.GetNumElements();
-  int nPanels = 0;
-  for (int i = 0; i < n; i++) if (slotPanels_[i] >= 0) nPanels++;
-  if (nPanels == 0) return;
-
-  int stripW = (nPanels > 1) ? tMath::tMax(12, W / 64) : 0;
-  int totalStrips = stripW * (nPanels - 1);
-  int panelW = (W - totalStrips) / nPanels;
-  if (panelW < 60) panelW = 60;
-
+  // Lay the panels out edge-to-edge. Each editor owns its own (owner-drawn)
+  // vertical scrollbar, so no gap is left for the old diff "strips".
+  int editorW = W / nPanels;
+  if (editorW < 40) editorW = 40;
   int x = 0;
-  for (int i = 0; i < n; i++)
+  for (int i = 0; i < nPanels; i++)
   {
-    WinRect r = {};
-    if (slotPanels_[i] >= 0)
-    {
-      WinHwnd h = HwndFor(slotPanels_[i]);
-      r.left = x;
-      r.top = 0;
-      r.right = x + panelW;
-      r.bottom = H;
-      if (h) SetWindowPos(h, nullptr, x, 0, panelW, H, SWP_NOZORDER);
-      x += panelW;
-    }
-    else
-    {
-      r.left = x;
-      r.top = 0;
-      r.right = x + stripW;
-      r.bottom = H;
-      x += stripW;
-    }
-    slotRects_.Append(r);
+    WinHwnd h = HwndFor(panels[i]);
+    int w = (i == nPanels - 1) ? (W - x) : editorW; // last panel absorbs rounding
+    if (h) SetWindowPos(h, nullptr, x, 0, w, H, SWP_NOZORDER);
+    x += w;
   }
 
-  // Show/hide windows per layout (the middle base/result pair toggles).
-  auto SyncVisibility = [this, &HwndFor](WinHwnd h)
+  // Show the panels in this layout and hide any that are not part of it (the
+  // middle base/result pair toggles with Flip()).
+  WinHwnd all[4] = { remote_.hwnd, common_.hwnd, local_.hwnd, result_.hwnd };
+  for (int i = 0; i < 4; i++)
   {
-    if (!h) return;
+    if (!all[i]) continue;
     bool vis = false;
-    for (int i = 0; i < slotPanels_.GetNumElements(); i++)
-      if (HwndFor(slotPanels_[i]) == h) { vis = true; break; }
-    ShowWindow(h, vis ? SW_SHOWNOACTIVATE : SW_HIDE);
-  };
-  SyncVisibility(remote_.hwnd);
-  SyncVisibility(common_.hwnd);
-  SyncVisibility(local_.hwnd);
-  SyncVisibility(result_.hwnd);
+    for (int j = 0; j < nPanels; j++)
+      if (HwndFor(panels[j]) == all[i]) { vis = true; break; }
+    ShowWindow(all[i], vis ? SW_SHOWNOACTIVATE : SW_HIDE);
+  }
 
   InvalidateRect(parent_, nullptr, false);
 }
-
-void MergeView::DrawStrips()
-{
-  int n = slotPanels_.GetNumElements();
-  if (n < 3) return;
-  HDC dc = GetDC(parent_);
-  if (!dc) return;
-
-  Theme::Colours const& c = Theme::Table(themeMode_);
-  HBRUSH neutral = CreateSolidBrush(CRef(c.stripNeutral));
-  HBRUSH red = CreateSolidBrush(CRef(c.stripRed));
-  HBRUSH green = CreateSolidBrush(CRef(c.stripGreen));
-
-  for (int i = 1; i < n - 1; i++)
-  {
-    if (slotPanels_[i] != -1) continue;
-    int left = slotPanels_[i - 1];
-    int right = slotPanels_[i + 1];
-    if (left == (int)MvPanel::Remote || right == (int)MvPanel::Remote)
-      DrawSideStrip(dc, MvPanel::Remote, slotRects_[i]);
-    else if (left == (int)MvPanel::Local || right == (int)MvPanel::Local)
-      DrawSideStrip(dc, MvPanel::Local, slotRects_[i]);
-    else
-      FillRect(dc, &slotRects_[i], neutral);
-  }
-
-  DeleteObject(neutral);
-  DeleteObject(red);
-  DeleteObject(green);
-  ReleaseDC(parent_, dc);
-}
-
-void MergeView::DrawSideStrip(HDC dc, MvPanel side, WinRect const& gap)
-{
-  bool isA = (side == MvPanel::Remote);
-  MvPanelState const& P = isA ? remote_ : local_;
-  WinHwnd h = P.hwnd;
-  if (!h) return;
-
-  Theme::Colours const& c = Theme::Table(themeMode_);
-  HBRUSH neutral = CreateSolidBrush(CRef(c.stripNeutral));
-  HBRUSH red = CreateSolidBrush(CRef(c.stripRed));
-  HBRUSH green = CreateSolidBrush(CRef(c.stripGreen));
-
-  int lineH = int(Editor::Send(h, M::TextHeight)) + 1;
-
-  // Build segments relative to this side:
-  //   type 0: common (neutral), 1: this side's unique lines (red),
-  //   type 2: other side's insertion at a boundary (green).
-  tArray<int> segType, segS0, segS1;
-  int cursor = 0;
-  for (int i = 0; i < rows_.GetNumElements(); i++)
-  {
-    Row const& r = rows_[i];
-    bool mine = (r.side == Side::None) || ((r.side == Side::A) == isA);
-    if (mine)
-    {
-      int s0 = isA ? r.aStart : r.bStart;
-      int cnt = isA ? r.aCount : r.bCount;
-      segType.Append(r.common() ? 0 : 1);
-      segS0.Append(s0);
-      segS1.Append(s0 + cnt);
-    }
-    else
-    {
-      segType.Append(2);
-      segS0.Append(cursor);
-      segS1.Append(cursor);
-    }
-    if (r.common()) cursor += (isA ? r.aCount : r.bCount);
-    else if ((r.side == Side::A) == isA) cursor += (isA ? r.aCount : r.bCount);
-  }
-
-  for (int s = 0; s < segType.GetNumElements(); s++)
-  {
-    int type = segType[s];
-    int top = -1, bottom = -1;
-    if (type == 2)
-    {
-      int disp = DispOf(P, segS0[s]);
-      if (disp < 0) continue;
-      int y = int(Editor::Send(h, M::VisibleFromDocLine, disp));
-      if (y < 0) continue;
-      top = y - 4;
-      bottom = y;
-    }
-    else
-    {
-      int d0 = DispOf(P, segS0[s]);
-      int d1 = DispOf(P, segS1[s] - 1);
-      if (d0 < 0 || d1 < 0 || d1 < d0) continue;
-      int y0 = int(Editor::Send(h, M::VisibleFromDocLine, d0));
-      int y1 = int(Editor::Send(h, M::VisibleFromDocLine, d1));
-      if (y0 < 0 || y1 < 0) continue;
-      top = y0;
-      bottom = y1 + lineH;
-    }
-    if (bottom <= top) continue;
-    WinRect r = { gap.left, top, gap.right, bottom };
-    if (r.bottom < gap.top || r.top > gap.bottom) continue;
-    if (r.top < gap.top) r.top = gap.top;
-    if (r.bottom > gap.bottom) r.bottom = gap.bottom;
-    FillRect(dc, &r, (type == 0) ? neutral : ((type == 1) ? red : green));
-  }
-
-  DeleteObject(neutral);
-  DeleteObject(red);
-  DeleteObject(green);
-}
-
-
 
 void MergeView::CollapseAll()
 {
@@ -479,6 +335,7 @@ void MergeView::ExpandPanelCore(MvPanel p)
   Editor::Send(P->hwnd, M::SetCurrentPos, 0);
   OnSize();
   InvalidateRect(parent_, nullptr, false);
+  RefreshScrollbarMarkers();
 }
 
 void MergeView::CollapsePanel(MvPanel p)
@@ -562,6 +419,7 @@ void MergeView::CollapsePanel(MvPanel p)
   P->hunkLine = hunk;
   OnSize();
   InvalidateRect(parent_, nullptr, false);
+  RefreshScrollbarMarkers();
 }
 
 int MergeView::FirstVisibleSourceLine(MvPanelState const& p) const
@@ -571,6 +429,99 @@ int MergeView::FirstVisibleSourceLine(MvPanelState const& p) const
   if (p.srcToDisp.GetNumElements() == 0) return firstVis; // Expanded: identity.
   if (firstVis >= p.dispToSrc.GetNumElements()) firstVis = p.dispToSrc.GetNumElements() - 1;
   return p.dispToSrc[firstVis];
+}
+
+void MergeView::RefreshScrollbarMarkers()
+{
+  auto vscrollOf = [](WinHwnd panel) -> HWND
+  {
+    for (HWND s = FindWindowExW(panel, nullptr, L"ScrollBar", nullptr);
+         s; s = FindWindowExW(panel, s, L"ScrollBar", nullptr))
+      if (!(GetWindowLongPtrW(s, GWL_STYLE) & SBS_HORZ)) return s;
+    return nullptr;
+  };
+
+  auto dbg = [](const char* msg)
+  {
+    FILE* f = fopen("C:\\ClinePads\\Task20261226_MergeTheme\\markers.log", "a");
+    if (f) { fputs(msg, f); fclose(f); }
+  };
+  dbg("=== RefreshScrollbarMarkers enter ===\n");
+  dbg("=== mode_=");
+  { FILE* f = fopen("C:\\ClinePads\\Task20261226_MergeTheme\\markers.log", "a"); if (f){ fprintf(f, "%d\n", mode_); fclose(f);} }
+
+  auto apply = [&](MvPanelState const& P, bool isA)
+  {
+    { FILE* f = fopen("C:\\ClinePads\\Task20261226_MergeTheme\\markers.log", "a");
+      if (f) { fprintf(f, "apply %s P.hwnd=%p\n", isA ? "A" : "B", (void*)P.hwnd); fclose(f); } }
+    if (!P.hwnd) return;
+    HWND vsc = vscrollOf(P.hwnd);
+    { FILE* f = fopen("C:\\ClinePads\\Task20261226_MergeTheme\\markers.log", "a");
+      if (f) { fprintf(f, "  %s vsc=%p\n", isA ? "A" : "B", (void*)vsc); fclose(f); } }
+    // Diagnostic: dump the child hierarchy (2 levels) so we see the real structure.
+    {
+      auto one = [&](HWND win, int depth)
+      {
+        wchar_t cls[256] = {0}; GetClassNameW(win, cls, 256);
+        LONGLONG st = GetWindowLongPtrW(win, GWL_STYLE);
+        FILE* f = fopen("C:\\ClinePads\\Task20261226_MergeTheme\\markers.log", "a");
+        if (f) { fprintf(f, "%*s%ls(%p) style=0x%llX %s\n", depth * 2, "", cls, (void*)win, st, isA ? "[A]" : "[B]"); fclose(f); }
+      };
+      for (HWND c = FindWindowExW(P.hwnd, nullptr, nullptr, nullptr);
+           c; c = FindWindowExW(P.hwnd, c, nullptr, nullptr))
+      {
+        one(c, 0);
+        for (HWND c2 = FindWindowExW(c, nullptr, nullptr, nullptr);
+             c2; c2 = FindWindowExW(c, c2, nullptr, nullptr))
+          one(c2, 1);
+      }
+    }
+    if (!vsc) return;
+    int total = Editor::GetLineCount(P.hwnd);
+    if (total < 1) total = 1;
+    const bool collapsed = (P.srcToDisp.GetNumElements() > 0);
+
+    tArray<float> fracs;
+    int lastDisp = -1;
+    for (int i = 0; i < rows_.GetNumElements(); i++)
+    {
+      Row const& r = rows_[i];
+      if (r.common()) continue;
+      const bool mine = (r.side == Side::A) ? isA : ((r.side == Side::B) && !isA);
+      if (!mine) continue;
+      const int s0 = isA ? r.aStart : r.bStart;
+      const int cnt = isA ? r.aCount : r.bCount;
+      for (int q = 0; q < cnt; q++)
+      {
+        int src = s0 + q;
+        int disp = src;
+        if (collapsed && src < P.srcToDisp.GetNumElements()) disp = P.srcToDisp[src];
+        if (disp < 0) disp = 0;
+        if (disp >= total) disp = total - 1;
+        if (disp == lastDisp) continue; // a collapsed run folds to one tick
+        lastDisp = disp;
+        fracs.Append((float)((disp + 0.5) / total));
+      }
+    }
+    Theme::SetScrollbarMarkers(vsc, fracs.GetElements(), fracs.GetNumElements());
+    {
+      FILE* f = fopen("C:\\ClinePads\\Task20261226_MergeTheme\\markers.log", "a");
+      if (f)
+      {
+        fprintf(f, "%s vsc=%p total=%d count=%d fr=", (isA ? "A" : "B"), (void*)vsc, total, fracs.GetNumElements());
+        float const* fe = fracs.GetElements();
+        for (int i = 0; i < fracs.GetNumElements(); i++) fprintf(f, "%.3f ", fe[i]);
+        fprintf(f, "\n");
+        fclose(f);
+      }
+    }
+  };
+
+  if (mode_ >= 2)
+  {
+    apply(remote_, true);
+    apply(local_, false);
+  }
 }
 
 void MergeView::SyncScrolls(MvPanel from)

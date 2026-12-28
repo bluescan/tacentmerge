@@ -53,7 +53,6 @@ public:
 
 private:
   static LRESULT CALLBACK WndProc(WinHwnd hwnd, UINT msg, WinWParam w, WinLParam l);
-  static LRESULT CALLBACK BtnProc(WinHwnd hwnd, UINT msg, WinWParam w, WinLParam l);
 
   void BuildMenu();
   void BuildButtons();

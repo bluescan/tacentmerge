@@ -41,7 +41,6 @@ public:
   Theme::Mode ThemeMode() const { return themeMode_; }
   void OnSize();
   void OnNotify(WinHwnd from, int code);
-  void DrawStrips();
   bool OwnsWindow(WinHwnd h) const;
 
   int Mode() const { return mode_; }
@@ -65,6 +64,8 @@ public:
   bool AnyCollapsed() const;
 
   DiffStats Stats() const;
+  // Recompute and publish the per-panel diff markers for the scrollbars.
+  void RefreshScrollbarMarkers();
   tString TitleText() const;
   MvPanelState const& Panel(MvPanel p) const;
 
@@ -72,7 +73,6 @@ private:
   void BuildPanels();
   void ApplyThemeTo(WinHwnd h, tString const& path);
   void ApplyThemeToAll();
-  void DrawSideStrip(HDC dc, MvPanel side, WinRect const& gap);
   void RebuildDiff();
   void ExpandPanelCore(MvPanel p);
   int FirstVisibleSourceLine(MvPanelState const& p) const;
@@ -90,8 +90,4 @@ private:
   bool showingBase_ = false;    // 3-way + resultPanel: middle shows the common base?
   tArray<Row> rows_;            // diff rows between remote (A) and local (B)
   bool scrolling_ = false;
-
-  // Last computed layout (parent-relative rects of the visible panels, in order).
-  tArray<int> slotPanels_;      // MvPanel values or -1 for strips
-  tArray<WinRect> slotRects_;
 };

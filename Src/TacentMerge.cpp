@@ -27,10 +27,14 @@ using namespace tSystem;
 // Registered command-line parameters and options.
 namespace tCmdLine
 {
-  tParam fileLocal(1, "fileLocal",
-                   "The local file (right side). The only input modified by a commit.");
-  tParam fileRemote(2, "fileRemote", "The remote file (left side).");
-  tParam fileCommon(3, "fileCommon", "The common base (middle, 3-way).");
+  // All positional file arguments are collected together (number 0 = "all") and
+  // then assigned by count. By convention fileLocal is always the LAST argument:
+  //   1 file : <fileLocal>
+  //   2 files: <fileRemote> <fileLocal>
+  //   3 files: <fileRemote> <fileCommon> <fileLocal>
+  tParam files(0, "files",
+               "Input file(s); fileLocal is always last. 1: fileLocal. 2: fileRemote fileLocal. "
+               "3: fileRemote fileCommon fileLocal.");
   tOption resultPanel("Use a result panel (an editable middle).", 'r', "resultpanel", 0);
   tOption outputResult("Commit/resolve writes the result to this file instead of fileLocal.",
                        'o', "outputresult", 1);
@@ -97,24 +101,30 @@ int wmain(int argc, wchar_t** argv)
     return 0;
   }
 
+  // Collect the positional file arguments in command-line order, then assign
+  // them by count. fileLocal is always the LAST argument:
+  //   1 file : <fileLocal>
+  //   2 files: <fileRemote> <fileLocal>
+  //   3 files: <fileRemote> <fileCommon> <fileLocal>
   int numFiles = 0;
-  if (fileLocal) numFiles++;
-  if (fileRemote) numFiles++;
-  if (fileCommon) numFiles++;
+  tString first, second, third;
+  for (tStringItem* it = files.Values.First(); it; it = it->Next())
+  {
+    if (numFiles == 0) first = *it;
+    else if (numFiles == 1) second = *it;
+    else if (numFiles == 2) third = *it;
+    numFiles++;
+  }
 
   if (numFiles == 0)
   {
     UsageBox();
     return 1;
   }
-  if (fileCommon && !(fileRemote && fileLocal))
+  if (numFiles > 3)
   {
-    FailBox("Three file arguments must be given together: <fileRemote> <fileCommon> <fileLocal>.");
-    return 1;
-  }
-  if (fileRemote && !fileLocal)
-  {
-    FailBox("Two file arguments must be given as <fileRemote> <fileLocal>.");
+    FailBox("Too many file arguments (expected 1, 2 or 3). fileLocal is always last: "
+            "<fileLocal> | <fileRemote> <fileLocal> | <fileRemote> <fileCommon> <fileLocal>.");
     return 1;
   }
 
@@ -122,20 +132,20 @@ int wmain(int argc, wchar_t** argv)
   if (numFiles == 1)
   {
     cfg.mode = 1;
-    cfg.fileLocal = fileLocal.Get();
+    cfg.fileLocal = first;
   }
   else if (numFiles == 2)
   {
     cfg.mode = 2;
-    cfg.fileRemote = fileRemote.Get();
-    cfg.fileLocal = fileLocal.Get();
+    cfg.fileRemote = first;
+    cfg.fileLocal = second;
   }
   else
   {
     cfg.mode = 3;
-    cfg.fileRemote = fileRemote.Get();
-    cfg.fileCommon = fileCommon.Get();
-    cfg.fileLocal = fileLocal.Get();
+    cfg.fileRemote = first;
+    cfg.fileCommon = second;
+    cfg.fileLocal = third;
   }
 
   if (outputResult)

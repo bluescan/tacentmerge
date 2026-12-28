@@ -34,6 +34,17 @@ namespace
                        reinterpret_cast<LPCWSTR>(tt.GetElements()),
                        flags);
   }
+
+  // Cached solid brushes used to paint the flat toolbar buttons. Created once
+  // per theme (and never destroyed) and returned from WM_CTLCOLORBTN, which
+  // lets a standard BS_PUSHBUTTON adopt a theme-matched face + label colour
+  // that the default light visual style would otherwise force.
+  HBRUSH ButtonBrush(bool dark)
+  {
+    static HBRUSH darkBrush  = CreateSolidBrush(RGB(30,  30,  30));
+    static HBRUSH lightBrush = CreateSolidBrush(RGB(240, 240, 240));
+    return dark ? darkBrush : lightBrush;
+  }
 }
 
 App* App::sApp = nullptr;
@@ -43,7 +54,8 @@ App::App(WinHInstance hInstance) : hInst_(hInstance) {}
 
 App::~App()
 {
-  if (view_) delete view_;
+  // delete nullptr is a guaranteed no-op, so no null check is needed.
+  delete view_;
 }
 
 LRESULT CALLBACK App::WndProc(WinHwnd hwnd, UINT msg, WinWParam w, WinLParam l)
@@ -72,9 +84,10 @@ LRESULT CALLBACK App::WndProc(WinHwnd hwnd, UINT msg, WinWParam w, WinLParam l)
 
     case WM_PAINT:
     {
+      // The client area is fully covered by the editor panels, so the parent
+      // itself has nothing to paint (diff markers live on the scrollbars).
       PAINTSTRUCT ps {};
-      HDC dc = BeginPaint(hwnd, &ps);
-      if (app && app->view_) app->view_->DrawStrips();
+      BeginPaint(hwnd, &ps);
       EndPaint(hwnd, &ps);
       return 0;
     }
@@ -131,6 +144,18 @@ LRESULT CALLBACK App::WndProc(WinHwnd hwnd, UINT msg, WinWParam w, WinLParam l)
       return 0;
     }
 
+    case WM_CTLCOLORBTN:
+    {
+      // Sent by the parent (this window) before a push button is drawn.
+      // Returning a theme-matched brush + text colour recolors the button
+      // face and label so the toolbar buttons follow the current theme.
+      HDC hdc = reinterpret_cast<HDC>(w);
+      bool dark = (app && app->themeMode_ == Theme::Dark);
+      SetBkColor(hdc, dark ? RGB(30, 30, 30)  : RGB(240, 240, 240));
+      SetTextColor(hdc, dark ? RGB(220, 220, 220) : RGB(30, 30, 30));
+      return (LRESULT)ButtonBrush(dark);
+    }
+
     case WM_CLOSE:
       if (app && app->ConfirmUnsaved()) DestroyWindow(hwnd);
       return 0;
@@ -143,13 +168,6 @@ LRESULT CALLBACK App::WndProc(WinHwnd hwnd, UINT msg, WinWParam w, WinLParam l)
   if (app && app->view_ && app->view_->OwnsWindow(hwnd) && msg == WM_DESTROY)
     return 0;
 
-  return DefWindowProcW(hwnd, msg, w, l);
-}
-
-LRESULT CALLBACK App::BtnProc(WinHwnd hwnd, UINT msg, WinWParam w, WinLParam l)
-{
-  if (msg == WM_CTLCOLORSTATIC)
-    return 0;
   return DefWindowProcW(hwnd, msg, w, l);
 }
 
@@ -196,11 +214,18 @@ bool App::Launch(AppConfig const& cfg)
                         cfg_.fileLocal, cfg_.textLocal,
                         cfg_.mode, cfg_.resultPanel);
 
+  auto alog = [](const char* m) { FILE* f = fopen("C:\\ClinePads\\Task20261226_MergeTheme\\markers.log", "a"); if (f) { fputs(m, f); fclose(f); } };
+  alog("APP: before BuildMenu\n");
   BuildMenu();
+  alog("APP: after BuildMenu\n");
   BuildButtons();
+  alog("APP: after BuildButtons\n");
   // Now that the menu and panels exist, darken the menu bar, popup menus and
   // the panels' native scrollbars to match the theme.
   Theme::ApplyWindowTheme(hwnd_, dark);
+  alog("APP: after ApplyWindowTheme\n");
+  if (view_) view_->RefreshScrollbarMarkers();
+  alog("APP: after RefreshScrollbarMarkers\n");
   initialResult_ = view_->HasResult() ? view_->ResultText() : tString();
   WideText(hwnd_, view_->TitleText());
   view_->OnSize();
