@@ -486,7 +486,6 @@ void MergeView::RefreshStrips()
     ScrollbarStrip::Mark type = isA ? ScrollbarStrip::Mark::Deletion
                                     : ScrollbarStrip::Mark::Addition;
     tArray<ScrollbarStrip::Marker> mks;
-    int lastDisp = -1;
     for (int i = 0; i < rows_.GetNumElements(); i++)
     {
       Row const& r = rows_[i];
@@ -495,20 +494,18 @@ void MergeView::RefreshStrips()
       if (!mine) continue;
       int s0 = isA ? r.aStart : r.bStart;
       int cnt = isA ? r.aCount : r.bCount;
-      for (int q = 0; q < cnt; q++)
-      {
-        int src = s0 + q;
-        int disp = src;
-        if (collapsed && src < P.srcToDisp.GetNumElements()) disp = P.srcToDisp[src];
-        if (disp < 0) disp = 0;
-        if (disp >= total) disp = total - 1;
-        if (disp == lastDisp) continue; // a collapsed run folds to one tick
-        lastDisp = disp;
-        ScrollbarStrip::Marker mk;
-        mk.frac = (float)((disp + 0.5) / total);
-        mk.type = type;
-        mks.Append(mk);
-      }
+      if (cnt < 1) continue;
+      // One marker per run, positioned at the middle of the run.
+      int midSrc = s0 + cnt / 2;
+      int disp = midSrc;
+      if (collapsed && midSrc < P.srcToDisp.GetNumElements()) disp = P.srcToDisp[midSrc];
+      if (disp < 0) disp = 0;
+      if (disp >= total) disp = total - 1;
+      ScrollbarStrip::Marker mk;
+      mk.frac = (float)((disp + 0.5) / total);
+      mk.type = type;
+      mk.height = 6;
+      mks.Append(mk);
     }
     ScrollbarStrip::SetMarkers(P.sb, mks.GetElements(), mks.GetNumElements());
   };

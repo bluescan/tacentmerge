@@ -14,7 +14,7 @@ namespace ScrollbarStrip
 {
   namespace
   {
-    const int kWidth = 14;         // strip width in pixels
+    const int kWidth = 18;         // strip width in pixels
     const int kMinThumb = 12;      // minimum draggable thumb height
     const wchar_t kClass[] = L"TacentMergeSbStrip";
 
@@ -173,7 +173,8 @@ namespace ScrollbarStrip
           int y = (int)(mk.frac * (double)H);
           if (y < 0) y = 0;
           if (y > H - 1) y = H - 1;
-          RECT r = { 1, y, W - 1, y + 4 };
+          int h = mk.height > 0 ? mk.height : 4;
+          RECT r = { 1, y, W - 1, y + h };
           if (r.bottom > H) r.bottom = H;
           FillRect(hdc, &r, brushes[int(mk.type)]);
         }

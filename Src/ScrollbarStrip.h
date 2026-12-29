@@ -33,6 +33,7 @@ namespace ScrollbarStrip
   {
     float frac;
     Mark type;
+    int height = 4;   // pixel height of the tick (default 4)
   };
 
   // Width of the strip in pixels (a thin VSCode-like bar).

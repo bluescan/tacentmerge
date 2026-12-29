@@ -1,4 +1,4 @@
-#include "Diff.h"
+﻿#include "Diff.h"
 #include <Foundation/tStandard.h>
 
 using namespace tStd;
@@ -9,33 +9,35 @@ namespace
   {
     tArray<tString> out;
     int n = text.Length();
+    if (n == 0) { out.Append(tString()); return out; }
+    // Split on '\n'. Every segment between newlines is a line (including empty
+    // ones). If the text ends with '\n', do not append the trailing empty
+    // segment (so "a\nb\n" -> ["a","b"], "a\n\nb" -> ["a","","b"]).
+    // Also strip a trailing '\r' from each line (handles CRLF text on Windows).
     int start = 0;
-    for (int i = 0; i <= n; i++)
+    for (int i = 0; i < n; i++)
     {
-      bool endLine = (i == n) || (text[i] == '\n');
-      if (endLine)
+      if (text[i] == '\n')
       {
-        if (i > start || out.GetNumElements() == 0)
-          out.Append(text.Mid(start, i - start));
+        int len = i - start;
+        if (len > 0 && text[i - 1] == '\r') len--;
+        out.Append(text.Mid(start, len));
         start = i + 1;
       }
+    }
+    // Append the final segment (text after the last '\n'); only if the text
+    // does not end with '\n' (otherwise it would be empty and redundant).
+    if (start < n)
+    {
+      int len = n - start;
+      if (len > 0 && text[n - 1] == '\r') len--;
+      out.Append(text.Mid(start, len));
     }
     if (out.GetNumElements() == 0) out.Append(tString());
     return out;
   }
 
-  int LCSWidth(tArray<tString> const& a, tArray<tString> const& b, int cap = 200000)
-  {
-    int na = a.GetNumElements();
-    int nb = b.GetNumElements();
-    int w = 0;
-    while (w < cap && (na < w || nb < w)) w++;
-    if (na < w) w = na;
-    if (nb < w) w = nb;
-    return w;
-  }
-
-  // Myers diff on line indices.
+  // LCS-based line diff.
   void Myers(tArray<tString> const& a, tArray<tString> const& b, tArray<Row>& rows)
   {
     int n = a.GetNumElements();
@@ -65,132 +67,89 @@ namespace
       return;
     }
 
-    int w = LCSWidth(a, b);
-    if (w < 1) return;
-    int vMax = n + m + 2 * w;
-    int dMax = n + m;
+    // DP table (flat): dp[i * cols + j] = LCS of a[0..i-1] and b[0..j-1]
+    int cols = m + 1;
+    int dpSize = (n + 1) * cols;
+    tArray<int> dp;
+    dp.ResizeTo(dpSize);
+    for (int idx = 0; idx < dpSize; idx++) dp[idx] = 0;
+    for (int i = 1; i <= n; i++)
+      for (int j = 1; j <= m; j++)
+      {
+        if (a[i-1] == b[j-1]) dp[i * cols + j] = dp[(i-1) * cols + (j-1)] + 1;
+        else dp[i * cols + j] = (dp[(i-1) * cols + j] >= dp[i * cols + (j-1)]) ? dp[(i-1) * cols + j] : dp[i * cols + (j-1)];
+      }
 
-    tArray<tArray<int>> fwd;
-    fwd.ResizeTo(dMax + 1);
-    tArray<tArray<int>> rev;
-    rev.ResizeTo(dMax + 1);
-
-    for (int d = 0; d <= dMax; d++)
-    {
-      {
-        tArray<int> cur;
-        for (int k = -d; k <= d; k += 2)
-        {
-          int x = 0;
-          if (k == -d) x = (d == 0) ? 0 : fwd[d - 1][k + 1 + d - 1];
-          else if (k == d) x = (d == 0) ? 0 : fwd[d - 1][k - 1 + d - 1];
-          else
-          {
-            int down = fwd[d - 1][k + 1 + d - 1];
-            int right = fwd[d - 1][k - 1 + d - 1];
-            x = (down >= right) ? down : right;
-          }
-          int y = d - k + x;
-          while (x < n && y < m && a[x] == b[y]) { x++; y++; }
-          if (x >= vMax) x = vMax - 1;
-          if (x < 0) x = 0;
-          cur.Append(x);
-        }
-        fwd[d] = cur;
-        if (fwd[d][d + d] >= n) break;
-      }
-      {
-        tArray<int> cur;
-        for (int k = -d; k <= d; k += 2)
-        {
-          int x = 0;
-          if (k == -d) x = (d == 0) ? 0 : rev[d - 1][k + 1 + d - 1];
-          else if (k == d) x = (d == 0) ? 0 : rev[d - 1][k - 1 + d - 1];
-          else
-          {
-            int down = rev[d - 1][k + 1 + d - 1];
-            int right = rev[d - 1][k - 1 + d - 1];
-            x = (down >= right) ? down : right;
-          }
-          int y = d - k + x;
-          while (x < n && y < m && a[n - 1 - x] == b[m - 1 - y]) { x++; y++; }
-          if (x >= vMax) x = vMax - 1;
-          if (x < 0) x = 0;
-          cur.Append(x);
-        }
-        rev[d] = cur;
-        if (rev[d][d + d] >= n) break;
-      }
-    }
-
-    int k = 0, x = 0, y = 0, d = 0;
-    while (x < n || y < m)
-    {
-      if (d > dMax) break;
-      if (d > 0 && k < -d) k = -d;
-      if (d > 0 && k > d) k = d;
-      int xn = 0;
-      if (k == -d) xn = (d == 0) ? 0 : fwd[d - 1][k + 1 + d - 1];
-      else if (k == d) xn = (d == 0) ? 0 : fwd[d - 1][k - 1 + d - 1];
-      else
-      {
-        int down = fwd[d - 1][k + 1 + d - 1];
-        int right = fwd[d - 1][k - 1 + d - 1];
-        xn = (down >= right) ? down : right;
-      }
-      int yn = d - k + xn;
-      if (xn > x || (xn == x && yn > y))
-      {
-        if (xn > x) x = xn;
-        else y = yn;
-        while (x < n && y < m && a[x] == b[y]) { x++; y++; }
-      }
-      else
-      {
-        d++;
-        if (d == 0) k = 0;
-        else if (k < -d) k = -d;
-        else if (k > d) k = d;
-      }
-    }
-
+    // Walk the table BACKWARD from (n,m) to (0,0) producing the diff.
+    // (Backward walk avoids the forward-walk tie-breaking trap where the
+    // walk gets stuck going all the way down one axis.)
     tArray<Row> out;
-    int i = 0, j = 0;
-    while (i < n || j < m)
+    int i = n, j = m;
+    while (i > 0 && j > 0)
     {
-      if (i < n && j < m && a[i] == b[j])
+      if (a[i-1] == b[j-1] && dp[i * cols + j] == dp[(i-1) * cols + (j-1)] + 1)
       {
         Row r;
         r.side = Side::None;
-        r.aStart = i;
+        r.aStart = i - 1;
         r.aCount = 1;
-        r.bStart = j;
+        r.bStart = j - 1;
         r.bCount = 1;
         out.Append(r);
-        i++;
-        j++;
+        i--; j--;
       }
-      else if (j < m && a[i] != b[j])
+      else if (dp[(i-1) * cols + j] >= dp[i * cols + (j-1)])
+      {
+        Row r;
+        r.side = Side::A;
+        r.aStart = i - 1;
+        r.aCount = 1;
+        r.bStart = -1;
+        r.bCount = 0;
+        out.Append(r);
+        i--;
+      }
+      else
       {
         Row r;
         r.side = Side::B;
         r.aStart = -1;
         r.aCount = 0;
-        r.bStart = j;
+        r.bStart = j - 1;
         r.bCount = 1;
         out.Append(r);
-        j++;
+        j--;
       }
-      else
+    }
+    while (i > 0)
+    {
+      Row r;
+      r.side = Side::A;
+      r.aStart = i - 1;
+      r.aCount = 1;
+      r.bStart = -1;
+      r.bCount = 0;
+      out.Append(r);
+      i--;
+    }
+    while (j > 0)
+    {
+      Row r;
+      r.side = Side::B;
+      r.aStart = -1;
+      r.aCount = 0;
+      r.bStart = j - 1;
+      r.bCount = 1;
+      out.Append(r);
+      j--;
+    }
+    // Reverse (we built it backwards).
+    {
+      int lo = 0, hi = out.GetNumElements() - 1;
+      while (lo < hi)
       {
-        Row r;
-        r.side = Side::A;
-        r.aStart = i;
-        r.aCount = 1;
-        r.bStart = -1;
-        r.bCount = 0;
-        out.Append(r);
-        i++;
+        Row tmp = out[lo]; out[lo] = out[hi]; out[hi] = tmp;
+        lo++; hi--;
       }
     }
 
@@ -205,7 +164,8 @@ namespace
         if (last.side == r.side)
         {
           if (r.side == Side::A) last.aCount += r.aCount;
-          else last.bCount += r.bCount;
+          else if (r.side == Side::B) last.bCount += r.bCount;
+          else { last.aCount += r.aCount; last.bCount += r.bCount; }
           continue;
         }
       }
