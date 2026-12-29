@@ -642,5 +642,87 @@ void MergeView::OnNotify(WinHwnd from, int code)
 		}
 		// Keep every strip's thumb in sync with its panel's scroll position.
 		InvalidateStrips();
+
+	
+	
+	
+// Update the status bar for the panel that sent the notification.
+	
+	
+	
+MvPanelState* SP = nullptr;
+	
+	
+	
+if (from == remote_.hwnd) SP = &remote_;
+	
+	
+	
+else if (from == common_.hwnd) SP = &common_;
+	
+	
+	
+else if (from == local_.hwnd) SP = &local_;
+	
+	
+	
+else if (from == result_.hwnd) SP = &result_;
+	
+	
+	
+if (SP && SP->statusBar)
+	
+	
+	
+{
+	
+	
+	
+	
+int line = int(Editor::Send(from, M::GetCurrentLine)) + 1;
+	
+	
+	
+	
+int col = int(Editor::Send(from, M::GetColumn)) + 1;
+	
+	
+	
+	
+char buf[64];
+	
+	
+	
+	
+sprintf_s(buf, sizeof(buf), Ln %d, Col %d, line, col);
+	
+	
+	
+	
+SetWindowTextW(SP->statusBar, reinterpret_cast<LPCWSTR>((buf[0]==0)? L" : L));
+	
+	
+	
+	
+// For now, use a simple approach: set the text directly
+	
+	
+	
+	
+wchar_t wbuf[64];
+	
+	
+	
+	
+swprintf_s(wbuf, LLn %d, Col %d, line, col);
+	
+	
+	
+	
+SetWindowTextW(SP->statusBar, wbuf);
+	
+	
+	
+}
 	}
 }
