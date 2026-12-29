@@ -28,6 +28,7 @@ namespace
 	}
 }
 
+
 MergeView::MergeView(WinHwnd parent, tString const& fontName, Theme::Mode theme,
 										 tString const& remotePath, tString const& remoteText,
 										 tString const& commonPath, tString const& commonText,
@@ -46,6 +47,7 @@ MergeView::MergeView(WinHwnd parent, tString const& fontName, Theme::Mode theme,
 	RebuildDiff();
 }
 
+
 MergeView::~MergeView()
 {
 	if (remote_.sb) DestroyWindow(remote_.sb);
@@ -62,6 +64,7 @@ MergeView::~MergeView()
 	if (result_.hwnd) DestroyWindow(result_.hwnd);
 }
 
+
 void MergeView::BuildPanels()
 {
 	auto CreatePanel = [this](MvPanelState* P, tString const& path, tString const& text, bool readOnly)
@@ -71,7 +74,6 @@ void MergeView::BuildPanels()
 		if (!P->hwnd) return;
 		ApplyThemeTo(P->hwnd, path);
 		// Create the per-panel title bar (shows file name) and status bar (line, col, encoding).
-		WinHwnd hInst = reinterpret_cast<WinHInstance>(GetWindowLongPtrW(parent_, GWLP_HINSTANCE));
 		int panelIdx = (int)(P - &remote_);
 		P->titleBar = CreateWindowExW(0,
 			reinterpret_cast<LPCWSTR>(L"STATIC"),
@@ -134,6 +136,7 @@ void MergeView::BuildPanels()
 	}
 }
 
+
 void MergeView::ApplyThemeTo(WinHwnd h, tString const& path)
 {
 	if (!h) return;
@@ -142,6 +145,7 @@ void MergeView::ApplyThemeTo(WinHwnd h, tString const& path)
 	Editor::SetTabWidth(h, 4);
 }
 
+
 void MergeView::ApplyThemeToAll()
 {
 	if (remote_.hwnd) ApplyThemeTo(remote_.hwnd, remote_.path);
@@ -149,6 +153,7 @@ void MergeView::ApplyThemeToAll()
 	if (local_.hwnd)  ApplyThemeTo(local_.hwnd,  local_.path);
 	if (result_.hwnd) ApplyThemeTo(result_.hwnd, result_.path);
 }
+
 
 void MergeView::SetTheme(Theme::Mode theme)
 {
@@ -162,6 +167,7 @@ void MergeView::SetTheme(Theme::Mode theme)
 	if (parent_) InvalidateRect(parent_, nullptr, false);
 }
 
+
 void MergeView::RebuildDiff()
 {
 	rows_ = tArray<Row>();
@@ -169,10 +175,12 @@ void MergeView::RebuildDiff()
 		rows_ = Diff::DiffLines(textRemote_, textLocal_);
 }
 
+
 DiffStats MergeView::Stats() const
 {
 	return Diff::StatsOf(rows_);
 }
+
 
 tString MergeView::TitleText() const
 {
@@ -199,6 +207,7 @@ tString MergeView::TitleText() const
 	return t;
 }
 
+
 MvPanelState const& MergeView::Panel(MvPanel p) const
 {
 	switch (p)
@@ -211,38 +220,17 @@ MvPanelState const& MergeView::Panel(MvPanel p) const
 	return local_;
 }
 
+
 MvPanelState* MergeView::State(MvPanel p)
-	
 {
-	
-	
-switch (p)
-	
-	
-{
-	
-	
-	
-case MvPanel::Remote: return &remote_;
-	
-	
-	
-case MvPanel::Common: return &common_;
-	
-	
-	
-case MvPanel::Local:  return &local_;
-	
-	
-	
-case MvPanel::Result: return &result_;
-	
-	
-}
-	
-	
-return &local_;
-	
+	switch (p)
+	{
+		case MvPanel::Remote: return &remote_;
+		case MvPanel::Common: return &common_;
+		case MvPanel::Local:  return &local_;
+		case MvPanel::Result: return &result_;
+	}
+	return &local_;
 }
 
 
@@ -253,6 +241,7 @@ bool MergeView::HasResult() const
 	return true;                               // 3-way always has a result.
 }
 
+
 tString MergeView::ResultText() const
 {
 	WinHwnd h = (mode_ == 1) ? local_.hwnd : result_.hwnd;
@@ -260,12 +249,14 @@ tString MergeView::ResultText() const
 	return Editor::GetText(h);
 }
 
+
 void MergeView::SetResultText(tString const& text)
 {
 	WinHwnd h = (mode_ == 1) ? local_.hwnd : result_.hwnd;
 	if (!h) return;
 	Editor::SetText(h, text);
 }
+
 
 int MergeView::AutoMerge(int& numConflicts)
 {
@@ -282,6 +273,7 @@ int MergeView::AutoMerge(int& numConflicts)
 	return numConflicts;
 }
 
+
 void MergeView::Flip()
 {
 	if (!CanFlip()) return;
@@ -290,10 +282,12 @@ void MergeView::Flip()
 	InvalidateRect(parent_, nullptr, false);
 }
 
+
 bool MergeView::AnyCollapsed() const
 {
 	return remote_.collapsed || local_.collapsed;
 }
+
 
 bool MergeView::OwnsWindow(WinHwnd h) const
 {
@@ -374,12 +368,13 @@ void MergeView::OnSize()
 		int editorW = w - stripW;
 		if (editorW < 20) editorW = 20;
 		int titleH = 24;
-	int statusH = 20;
-	int editorH = H - titleH - statusH;
-	if (editorH < 20) editorH = 20;
-	if (h) SetWindowPos(h, nullptr, x, titleH, editorW, editorH, SWP_NOZORDER);
-	if (P->titleBar) SetWindowPos(P->titleBar, nullptr, x, 0, w, titleH, SWP_NOZORDER);
-	if (P->statusBar) SetWindowPos(P->statusBar, nullptr, x, H - statusH, w, statusH, SWP_NOZORDER);
+		int statusH = 20;
+		int editorH = H - titleH - statusH;
+		if (editorH < 20) editorH = 20;
+		MvPanelState* P = State(panels[i]);
+		if (h) SetWindowPos(h, nullptr, x, titleH, editorW, editorH, SWP_NOZORDER);
+		if (P->titleBar) SetWindowPos(P->titleBar, nullptr, x, 0, w, titleH, SWP_NOZORDER);
+		if (P->statusBar) SetWindowPos(P->statusBar, nullptr, x, H - statusH, w, statusH, SWP_NOZORDER);
 		if (sb) SetWindowPos(sb, nullptr, x + w - stripW, 0, stripW, H, SWP_NOZORDER);
 		x += w;
 	}
@@ -407,6 +402,7 @@ void MergeView::OnSize()
 	InvalidateStrips();
 }
 
+
 void MergeView::CollapseAll()
 {
 	if (mode_ >= 2)
@@ -416,6 +412,7 @@ void MergeView::CollapseAll()
 	}
 }
 
+
 void MergeView::ExpandPanel(MvPanel p)
 {
 	if (p != MvPanel::Remote && p != MvPanel::Local) return;
@@ -423,6 +420,7 @@ void MergeView::ExpandPanel(MvPanel p)
 	if (!P->collapsed) return;
 	ExpandPanelCore(p);
 }
+
 
 void MergeView::ExpandPanelCore(MvPanel p)
 {
@@ -439,6 +437,7 @@ void MergeView::ExpandPanelCore(MvPanel p)
 	InvalidateRect(parent_, nullptr, false);
 	RefreshStrips();
 }
+
 
 void MergeView::CollapsePanel(MvPanel p)
 {
@@ -524,6 +523,7 @@ void MergeView::CollapsePanel(MvPanel p)
 	RefreshStrips();
 }
 
+
 int MergeView::FirstVisibleSourceLine(MvPanelState const& p) const
 {
 	int firstVis = Editor::FirstVisibleLine(p.hwnd);
@@ -532,6 +532,7 @@ int MergeView::FirstVisibleSourceLine(MvPanelState const& p) const
 	if (firstVis >= p.dispToSrc.GetNumElements()) firstVis = p.dispToSrc.GetNumElements() - 1;
 	return p.dispToSrc[firstVis];
 }
+
 
 void MergeView::RefreshStrips()
 {
@@ -574,6 +575,7 @@ void MergeView::RefreshStrips()
 	apply(local_, false);
 }
 
+
 void MergeView::InvalidateStrips()
 {
 	if (remote_.sb) ScrollbarStrip::Invalidate(remote_.sb);
@@ -581,6 +583,7 @@ void MergeView::InvalidateStrips()
 	if (local_.sb)  ScrollbarStrip::Invalidate(local_.sb);
 	if (result_.sb) ScrollbarStrip::Invalidate(result_.sb);
 }
+
 
 void MergeView::SyncScrolls(MvPanel from)
 {
@@ -612,6 +615,7 @@ void MergeView::SyncScrolls(MvPanel from)
 	Editor::SetVerticalScroll(O.hwnd, target);
 	scrolling_ = false;
 }
+
 
 void MergeView::OnNotify(WinHwnd from, int code)
 {
@@ -645,84 +649,23 @@ void MergeView::OnNotify(WinHwnd from, int code)
 
 	
 	
-	
-// Update the status bar for the panel that sent the notification.
-	
+
 	
 	
-MvPanelState* SP = nullptr;
-	
-	
-	
-if (from == remote_.hwnd) SP = &remote_;
-	
-	
-	
-else if (from == common_.hwnd) SP = &common_;
-	
-	
-	
-else if (from == local_.hwnd) SP = &local_;
-	
-	
-	
-else if (from == result_.hwnd) SP = &result_;
-	
-	
-	
-if (SP && SP->statusBar)
-	
-	
-	
-{
-	
-	
-	
-	
-int line = int(Editor::Send(from, M::GetCurrentLine)) + 1;
-	
-	
-	
-	
-int col = int(Editor::Send(from, M::GetColumn)) + 1;
-	
-	
-	
-	
-char buf[64];
-	
-	
-	
-	
-sprintf_s(buf, sizeof(buf), Ln %d, Col %d, line, col);
-	
-	
-	
-	
-SetWindowTextW(SP->statusBar, reinterpret_cast<LPCWSTR>((buf[0]==0)? L" : L));
-	
-	
-	
-	
-// For now, use a simple approach: set the text directly
-	
-	
-	
-	
-wchar_t wbuf[64];
-	
-	
-	
-	
-swprintf_s(wbuf, LLn %d, Col %d, line, col);
-	
-	
-	
-	
-SetWindowTextW(SP->statusBar, wbuf);
-	
-	
-	
-}
+		// Update the status bar for the panel that sent the notification.
+		MvPanelState* SP = nullptr;
+		if (from == remote_.hwnd) SP = &remote_;
+		else if (from == common_.hwnd) SP = &common_;
+		else if (from == local_.hwnd) SP = &local_;
+		else if (from == result_.hwnd) SP = &result_;
+		if (SP && SP->statusBar)
+		{
+			int caretPos = int(Editor::Send(from, M::GetCurrentPos));
+			int line = int(Editor::Send(from, M::LineFromPosition, caretPos)) + 1;
+			int col = int(Editor::Send(from, M::GetColumn)) + 1;
+			wchar_t wbuf[64];
+			swprintf_s(wbuf, L"Ln %d, Col %d", line, col);
+			SetWindowTextW(SP->statusBar, wbuf);
+		}
 	}
 }

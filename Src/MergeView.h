@@ -15,6 +15,8 @@ struct MvPanelState
 {
 	WinHwnd hwnd = nullptr;
 	WinHwnd sb = nullptr;         // owner-drawn scrollbar strip (sibling of hwnd)
+	WinHwnd titleBar = nullptr;
+	WinHwnd statusBar = nullptr;
 	tString path;
 	bool collapsed = false;
 	bool readOnly = true;

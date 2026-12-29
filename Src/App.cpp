@@ -255,7 +255,7 @@ bool App::Launch(AppConfig const& cfg)
 	// to match the theme.
 	Theme::ApplyWindowTheme(hwnd_, dark);
 	initialResult_ = view_->HasResult() ? view_->ResultText() : tString();
-	SetWindowTextW(hwnd_, LTacentMerge);
+	SetWindowTextW(hwnd_, L"TacentMerge");
 	view_->OnSize();
 	if (view_) view_->RefreshStrips();
 	RefreshUi();
