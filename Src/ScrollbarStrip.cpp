@@ -173,7 +173,7 @@ namespace ScrollbarStrip
           int y = (int)(mk.frac * (double)H);
           if (y < 0) y = 0;
           if (y > H - 1) y = H - 1;
-          RECT r = { 2, y, W - 1, y + 3 };
+          RECT r = { 1, y, W - 1, y + 4 };
           if (r.bottom > H) r.bottom = H;
           FillRect(hdc, &r, brushes[int(mk.type)]);
         }

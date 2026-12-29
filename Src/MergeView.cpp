@@ -76,6 +76,7 @@ void MergeView::BuildPanels()
     // (ScrollStrip), so hide it. Wheel/keyboard scrolling still work in
     // Scintilla, and the strip handles drag/track-click scrolling.
     Editor::SetVerticalScrollbarVisible(P->hwnd, false);
+    Editor::Send(P->hwnd, M::SetHScrollBar, 0);
     P->sb = ScrollbarStrip::Create(parent_, P->hwnd, themeMode_);
     Editor::Send(P->hwnd, M::SetCurrentPos, 0);
   };

@@ -219,10 +219,10 @@ bool App::Launch(AppConfig const& cfg)
   // Now that the menu and panels exist, darken the menu bar and popup menus
   // to match the theme.
   Theme::ApplyWindowTheme(hwnd_, dark);
-  if (view_) view_->RefreshStrips();
   initialResult_ = view_->HasResult() ? view_->ResultText() : tString();
   WideText(hwnd_, view_->TitleText());
   view_->OnSize();
+  if (view_) view_->RefreshStrips();
   RefreshUi();
 
   ShowWindow(hwnd_, SW_SHOW);
