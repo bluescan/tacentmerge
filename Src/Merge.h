@@ -13,5 +13,5 @@
 //     >>>>>>> <localName>
 // numConflicts returns the number of conflict hunks.
 tArray<tString> ThreeWayMerge(tArray<tString> const& base, tArray<tString> const& remote,
-`t`t`t`t`t`t`t`t`t`t`t`t`t`t`ttArray<tString> const& local, int& numConflicts,
-`t`t`t`t`t`t`t`t`t`t`t`t`t`t`ttString const& remoteName, tString const& localName);
+															tArray<tString> const& local, int& numConflicts,
+															tString const& remoteName, tString const& localName);

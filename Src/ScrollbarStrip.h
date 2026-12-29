@@ -18,37 +18,37 @@
 // platforms (GTK, T12).
 namespace ScrollbarStrip
 {
-`t// Diff marker type; each maps to a distinct colour (see ScrollbarStrip.cpp).
-`tenum class Mark
-`t{
-`t`tAddition,   // content present on this side (green)
-`t`tDeletion,   // content only on this side / removed (red)
-`t`tModified,   // changed in place (amber)
-`t`tNeutral,    // uncoloured position
-`t};
+	// Diff marker type; each maps to a distinct colour (see ScrollbarStrip.cpp).
+	enum class Mark
+	{
+		Addition,   // content present on this side (green)
+		Deletion,   // content only on this side / removed (red)
+		Modified,   // changed in place (amber)
+		Neutral,    // uncoloured position
+	};
 
-`t// One marker on the track: frac is 0..1 (top..bottom of the panel), type
-`t// selects the colour.
-`tstruct Marker
-`t{
-`t`tfloat frac;
-`t`tMark type;
-`t`tint height = 4;   // pixel height of the tick (default 4)
-`t};
+	// One marker on the track: frac is 0..1 (top..bottom of the panel), type
+	// selects the colour.
+	struct Marker
+	{
+		float frac;
+		Mark type;
+		int height = 4;   // pixel height of the tick (default 4)
+	};
 
-`t// Width of the strip in pixels (a thin VSCode-like bar).
-`tint Width();
+	// Width of the strip in pixels (a thin VSCode-like bar).
+	int Width();
 
-`t// Create the strip as a child of `parent`, bound to the Scintilla `panel`.
-`t// Returns the strip window, or null on failure.
-`tWinHwnd Create(WinHwnd parent, WinHwnd panel, Theme::Mode mode);
+	// Create the strip as a child of `parent`, bound to the Scintilla `panel`.
+	// Returns the strip window, or null on failure.
+	WinHwnd Create(WinHwnd parent, WinHwnd panel, Theme::Mode mode);
 
-`t// Replace the marker set (m length n); null/0 clears them.
-`tvoid SetMarkers(WinHwnd strip, Marker const* m, int n);
+	// Replace the marker set (m length n); null/0 clears them.
+	void SetMarkers(WinHwnd strip, Marker const* m, int n);
 
-`t// Switch the colour theme and repaint.
-`tvoid SetTheme(WinHwnd strip, Theme::Mode mode);
+	// Switch the colour theme and repaint.
+	void SetTheme(WinHwnd strip, Theme::Mode mode);
 
-`t// Force a repaint (e.g. after the panel scrolled so the thumb moves).
-`tvoid Invalidate(WinHwnd strip);
+	// Force a repaint (e.g. after the panel scrolled so the thumb moves).
+	void Invalidate(WinHwnd strip);
 }

@@ -9,67 +9,67 @@
 // Editor styling: colour tables (light/dark), font and lexer detection.
 namespace Theme
 {
-`t// Which colour table to apply. Dark is the default.
-`tenum Mode
-`t{
-`t`tLight,
-`t`tDark,
-`t`tNumModes
-`t};
+	// Which colour table to apply. Dark is the default.
+	enum Mode
+	{
+		Light,
+		Dark,
+		NumModes
+	};
 
-`t// The named colours used by the editor and window chrome.
-`tstruct Colours
-`t{
-`t`ttColour4b background;
-`t`ttColour4b text;
-`t`ttColour4b caret;
-`t`ttColour4b selection;
-`t`ttColour4b caretLine;
-`t`ttColour4b marginBackground;
-`t`ttColour4b marginText;
-`t`ttColour4b foldLine;
-`t`ttColour4b keyword;
-`t`ttColour4b string;
-`t`ttColour4b comment;
-`t`ttColour4b number;
-`t`ttColour4b preproc;
-`t`ttColour4b operator_;
-`t`ttColour4b identifier;
-`t`ttColour4b placeholderFore;
-`t`ttColour4b placeholderBack;
-`t`ttColour4b stripNeutral;
-`t`ttColour4b stripRed;
-`t`ttColour4b stripGreen;
-`t`ttColour4b stripThumb;
-`t`ttColour4b stripTrack;
-`t`ttColour4b stripBorder;
-`t`ttColour4b stripAmber;
-`t};
+	// The named colours used by the editor and window chrome.
+	struct Colours
+	{
+		tColour4b background;
+		tColour4b text;
+		tColour4b caret;
+		tColour4b selection;
+		tColour4b caretLine;
+		tColour4b marginBackground;
+		tColour4b marginText;
+		tColour4b foldLine;
+		tColour4b keyword;
+		tColour4b string;
+		tColour4b comment;
+		tColour4b number;
+		tColour4b preproc;
+		tColour4b operator_;
+		tColour4b identifier;
+		tColour4b placeholderFore;
+		tColour4b placeholderBack;
+		tColour4b stripNeutral;
+		tColour4b stripRed;
+		tColour4b stripGreen;
+		tColour4b stripThumb;
+		tColour4b stripTrack;
+		tColour4b stripBorder;
+		tColour4b stripAmber;
+	};
 
-`t// The two named tables (VSCode-like).
-`tColours const& LightColours();
-`tColours const& DarkColours();
-`tColours const& Table(Mode m);
+	// The two named tables (VSCode-like).
+	Colours const& LightColours();
+	Colours const& DarkColours();
+	Colours const& Table(Mode m);
 
-`t// The default theme (Dark).
-`tMode DefaultMode();
+	// The default theme (Dark).
+	Mode DefaultMode();
 
-`t// Parse "light"/"dark" (case-insensitive) into a Mode; returns -1 if unknown.
-`tint ParseMode(tString const& name);
+	// Parse "light"/"dark" (case-insensitive) into a Mode; returns -1 if unknown.
+	int ParseMode(tString const& name);
 
-`t// Pick a Scintilla lexer (sci::Lex*) for a file name/path (UTF-8).
-`tint LexerForFile(tString const& fileName);
+	// Pick a Scintilla lexer (sci::Lex*) for a file name/path (UTF-8).
+	int LexerForFile(tString const& fileName);
 
-`t// Apply the chosen colour table, font and size to an editor window.
-`tvoid ApplyTheme(WinHwnd h, tString const& fontName, Mode mode, int fontSize = 11);
+	// Apply the chosen colour table, font and size to an editor window.
+	void ApplyTheme(WinHwnd h, tString const& fontName, Mode mode, int fontSize = 11);
 
-`t// Make the OS title bar (non-client area) dark or light. No-op off-Windows.
-`tvoid ApplyTitleBar(WinHwnd h, bool dark);
+	// Make the OS title bar (non-client area) dark or light. No-op off-Windows.
+	void ApplyTitleBar(WinHwnd h, bool dark);
 
-`t// Apply the dark/light chrome theme to the window chrome the app owns:
-`t//   * the top-level window (non-client / title bar), and
-`t//   * the HMENU (top menu bar + popup menus).
-`t// Call this once the menu and panels have been created, and again after
-`t// any change to the window or panel set. No-op off-Windows.
-`tvoid ApplyWindowTheme(WinHwnd h, bool dark);
+	// Apply the dark/light chrome theme to the window chrome the app owns:
+	//   * the top-level window (non-client / title bar), and
+	//   * the HMENU (top menu bar + popup menus).
+	// Call this once the menu and panels have been created, and again after
+	// any change to the window or panel set. No-op off-Windows.
+	void ApplyWindowTheme(WinHwnd h, bool dark);
 }
