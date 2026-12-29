@@ -8,30 +8,30 @@ enum class Side { None, A, B };
 
 struct Row
 {
-  Side side = Side::None;
-  int aStart = 0;   // First input-A line (base coords). -1 if this is a B run.
-  int aCount = 0;   // Number of input-A lines in this run.
-  int bStart = 0;   // First input-B line. -1 if this is an A run.
-  int bCount = 0;   // Number of input-B lines in this run.
-  bool common() const { return side == Side::None; }
+`tSide side = Side::None;
+`tint aStart = 0;   // First input-A line (base coords). -1 if this is a B run.
+`tint aCount = 0;   // Number of input-A lines in this run.
+`tint bStart = 0;   // First input-B line. -1 if this is an A run.
+`tint bCount = 0;   // Number of input-B lines in this run.
+`tbool common() const { return side == Side::None; }
 };
 
 struct DiffStats
 {
-  int added = 0;
-  int removed = 0;
+`tint added = 0;
+`tint removed = 0;
 };
 
 class Diff
 {
 public:
-  // Split UTF-8 text on '\n' (a trailing newline does not add an empty line).
-  static tArray<tString> SplitLines(tString const& text);
-  // Row-diff of two line lists (Myers, LCS-based).
-  static tArray<Row> DiffLines(tArray<tString> const& left, tArray<tString> const& right);
-  // Convenience overloads for raw text.
-  static tArray<Row> DiffLines(tString const& leftText, tString const& rightText);
-  static tArray<Row> DiffLines(tArray<tString> const& left, tArray<tString> const& right, int& added, int& removed);
-  static tArray<Row> DiffLines(tString const& leftText, tString const& rightText, int& added, int& removed);
-  static DiffStats StatsOf(tArray<Row> const& rows);
+`t// Split UTF-8 text on '\n' (a trailing newline does not add an empty line).
+`tstatic tArray<tString> SplitLines(tString const& text);
+`t// Row-diff of two line lists (Myers, LCS-based).
+`tstatic tArray<Row> DiffLines(tArray<tString> const& left, tArray<tString> const& right);
+`t// Convenience overloads for raw text.
+`tstatic tArray<Row> DiffLines(tString const& leftText, tString const& rightText);
+`tstatic tArray<Row> DiffLines(tArray<tString> const& left, tArray<tString> const& right, int& added, int& removed);
+`tstatic tArray<Row> DiffLines(tString const& leftText, tString const& rightText, int& added, int& removed);
+`tstatic DiffStats StatsOf(tArray<Row> const& rows);
 };

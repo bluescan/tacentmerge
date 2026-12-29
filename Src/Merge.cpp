@@ -6,193 +6,193 @@ using namespace tStd;
 
 namespace
 {
-  // Per base-line operation for one side:
-  //   del : the base line is removed by that side.
-  //   ins : extra lines (indices into that side) inserted before this base line.
-  struct Op
-  {
-    bool del = false;
-    tArray<int> ins;
-  };
+`t// Per base-line operation for one side:
+`t//   del : the base line is removed by that side.
+`t//   ins : extra lines (indices into that side) inserted before this base line.
+`tstruct Op
+`t{
+`t`tbool del = false;
+`t`ttArray<int> ins;
+`t};
 
-  void ParseOps(tArray<Row> const& rows, tArray<Op>& ops, tArray<int>& tail)
-  {
-    int baseN = ops.GetNumElements();
-    int numRows = rows.GetNumElements();
-    for (int i = 0; i < numRows; i++)
-    {
-      Row const& r = rows[i];
-      if (r.common()) continue;
-      if (r.side == Side::A)
-      {
-        for (int q = 0; q < r.aCount; q++)
-        {
-          int k = r.aStart + q;
-          if (k >= 0 && k < baseN) ops[k].del = true;
-        }
-      }
-      else
-      {
-        // Insertion belongs "before" the next common row's base line, or at the tail.
-        int k = baseN;
-        for (int q = i + 1; q < numRows; q++)
-        {
-          if (rows[q].common()) { k = rows[q].aStart; break; }
-          if (!rows[q].common()) continue;
-        }
-        if (k >= baseN)
-        {
-          for (int q = 0; q < r.bCount; q++) tail.Append(r.bStart + q);
-        }
-        else
-        {
-          for (int q = 0; q < r.bCount; q++) ops[k].ins.Append(r.bStart + q);
-        }
-      }
-    }
-  }
+`tvoid ParseOps(tArray<Row> const& rows, tArray<Op>& ops, tArray<int>& tail)
+`t{
+`t`tint baseN = ops.GetNumElements();
+`t`tint numRows = rows.GetNumElements();
+`t`tfor (int i = 0; i < numRows; i++)
+`t`t{
+`t`t`tRow const& r = rows[i];
+`t`t`tif (r.common()) continue;
+`t`t`tif (r.side == Side::A)
+`t`t`t{
+`t`t`t`tfor (int q = 0; q < r.aCount; q++)
+`t`t`t`t{
+`t`t`t`t`tint k = r.aStart + q;
+`t`t`t`t`tif (k >= 0 && k < baseN) ops[k].del = true;
+`t`t`t`t}
+`t`t`t}
+`t`t`telse
+`t`t`t{
+`t`t`t`t// Insertion belongs "before" the next common row's base line, or at the tail.
+`t`t`t`tint k = baseN;
+`t`t`t`tfor (int q = i + 1; q < numRows; q++)
+`t`t`t`t{
+`t`t`t`t`tif (rows[q].common()) { k = rows[q].aStart; break; }
+`t`t`t`t`tif (!rows[q].common()) continue;
+`t`t`t`t}
+`t`t`t`tif (k >= baseN)
+`t`t`t`t{
+`t`t`t`t`tfor (int q = 0; q < r.bCount; q++) tail.Append(r.bStart + q);
+`t`t`t`t}
+`t`t`t`telse
+`t`t`t`t{
+`t`t`t`t`tfor (int q = 0; q < r.bCount; q++) ops[k].ins.Append(r.bStart + q);
+`t`t`t`t}
+`t`t`t}
+`t`t}
+`t}
 
-  bool SameIns(tArray<int> const& a, tArray<tString> const& A, tArray<int> const& b, tArray<tString> const& B)
-  {
-    if (a.GetNumElements() != b.GetNumElements()) return false;
-    for (int i = 0; i < a.GetNumElements(); i++)
-      if (A[a[i]] != B[b[i]]) return false;
-    return true;
-  }
+`tbool SameIns(tArray<int> const& a, tArray<tString> const& A, tArray<int> const& b, tArray<tString> const& B)
+`t{
+`t`tif (a.GetNumElements() != b.GetNumElements()) return false;
+`t`tfor (int i = 0; i < a.GetNumElements(); i++)
+`t`t`tif (A[a[i]] != B[b[i]]) return false;
+`t`treturn true;
+`t}
 
-  void AppendIns(tArray<tString>& out, tArray<int> const& ins, tArray<tString> const& src)
-  {
-    for (int i = 0; i < ins.GetNumElements(); i++) out.Append(src[ins[i]]);
-  }
+`tvoid AppendIns(tArray<tString>& out, tArray<int> const& ins, tArray<tString> const& src)
+`t{
+`t`tfor (int i = 0; i < ins.GetNumElements(); i++) out.Append(src[ins[i]]);
+`t}
 
-  void EmitConflict(tArray<tString>& out, int& numConflicts,
-                    tArray<tString> const& remoteSection, tArray<tString> const& localSection,
-                    tString const& remoteName, tString const& localName)
-  {
-    numConflicts++;
-    tString m1 = "<<<<<<< ";
-    m1.Append(remoteName);
-    tString m2 = ">>>>>>> ";
-    m2.Append(localName);
-    out.Append(m1);
-    for (int i = 0; i < remoteSection.GetNumElements(); i++) out.Append(remoteSection[i]);
-    out.Append("=======");
-    for (int i = 0; i < localSection.GetNumElements(); i++) out.Append(localSection[i]);
-    out.Append(m2);
-  }
+`tvoid EmitConflict(tArray<tString>& out, int& numConflicts,
+`t`t`t`t`t`t`t`t`t`ttArray<tString> const& remoteSection, tArray<tString> const& localSection,
+`t`t`t`t`t`t`t`t`t`ttString const& remoteName, tString const& localName)
+`t{
+`t`tnumConflicts++;
+`t`ttString m1 = "<<<<<<< ";
+`t`tm1.Append(remoteName);
+`t`ttString m2 = ">>>>>>> ";
+`t`tm2.Append(localName);
+`t`tout.Append(m1);
+`t`tfor (int i = 0; i < remoteSection.GetNumElements(); i++) out.Append(remoteSection[i]);
+`t`tout.Append("=======");
+`t`tfor (int i = 0; i < localSection.GetNumElements(); i++) out.Append(localSection[i]);
+`t`tout.Append(m2);
+`t}
 
-  // The section a side presents for this spot: its inserted lines, plus the base
-  // line when that side kept it; empty if that side deleted it and inserted nothing.
-  void SectionFor(Op const& op, tString const& baseLine, tArray<int> const& ins,
-                  tArray<tString> const& src, tArray<tString>& section)
-  {
-    for (int i = 0; i < ins.GetNumElements(); i++) section.Append(src[ins[i]]);
-    if (!op.del) section.Append(baseLine);
-  }
+`t// The section a side presents for this spot: its inserted lines, plus the base
+`t// line when that side kept it; empty if that side deleted it and inserted nothing.
+`tvoid SectionFor(Op const& op, tString const& baseLine, tArray<int> const& ins,
+`t`t`t`t`t`t`t`t`ttArray<tString> const& src, tArray<tString>& section)
+`t{
+`t`tfor (int i = 0; i < ins.GetNumElements(); i++) section.Append(src[ins[i]]);
+`t`tif (!op.del) section.Append(baseLine);
+`t}
 }
 
 tArray<tString> ThreeWayMerge(tArray<tString> const& base, tArray<tString> const& remote,
-                              tArray<tString> const& local, int& numConflicts,
-                              tString const& remoteName, tString const& localName)
+`t`t`t`t`t`t`t`t`t`t`t`t`t`t`ttArray<tString> const& local, int& numConflicts,
+`t`t`t`t`t`t`t`t`t`t`t`t`t`t`ttString const& remoteName, tString const& localName)
 {
-  numConflicts = 0;
-  tArray<Row> rowsR = Diff::DiffLines(base, remote);
-  tArray<Row> rowsL = Diff::DiffLines(base, local);
+`tnumConflicts = 0;
+`ttArray<Row> rowsR = Diff::DiffLines(base, remote);
+`ttArray<Row> rowsL = Diff::DiffLines(base, local);
 
-  int baseN = base.GetNumElements();
-  tArray<Op> opsR;
-  opsR.ResizeTo(baseN);
-  tArray<Op> opsL;
-  opsL.ResizeTo(baseN);
-  tArray<int> tailR, tailL;
-  ParseOps(rowsR, opsR, tailR);
-  ParseOps(rowsL, opsL, tailL);
+`tint baseN = base.GetNumElements();
+`ttArray<Op> opsR;
+`topsR.ResizeTo(baseN);
+`ttArray<Op> opsL;
+`topsL.ResizeTo(baseN);
+`ttArray<int> tailR, tailL;
+`tParseOps(rowsR, opsR, tailR);
+`tParseOps(rowsL, opsL, tailL);
 
-  tArray<tString> out;
-  for (int k = 0; k < baseN; k++)
-  {
-    Op const& R = opsR[k];
-    Op const& L = opsL[k];
-    bool iR = R.ins.GetNumElements() > 0;
-    bool iL = L.ins.GetNumElements() > 0;
-    tString const& baseLine = base[k];
+`ttArray<tString> out;
+`tfor (int k = 0; k < baseN; k++)
+`t{
+`t`tOp const& R = opsR[k];
+`t`tOp const& L = opsL[k];
+`t`tbool iR = R.ins.GetNumElements() > 0;
+`t`tbool iL = L.ins.GetNumElements() > 0;
+`t`ttString const& baseLine = base[k];
 
-    if (!iR && !iL)
-    {
-      // Neither side touched this line (or both deleted it).
-      if (!R.del || !L.del) out.Append(baseLine);
-    }
-    else if (iR && !iL)
-    {
-      if (L.del)
-      {
-        // Local deleted a line that remote modified/inserted around -> conflict.
-        tArray<tString> rSec, lSec;
-        SectionFor(R, baseLine, R.ins, remote, rSec);
-        EmitConflict(out, numConflicts, rSec, lSec, remoteName, localName);
-      }
-      else
-      {
-        AppendIns(out, R.ins, remote);
-        if (!R.del) out.Append(baseLine);
-      }
-    }
-    else if (!iR && iL)
-    {
-      if (R.del)
-      {
-        tArray<tString> rSec, lSec;
-        SectionFor(L, baseLine, L.ins, local, lSec);
-        EmitConflict(out, numConflicts, rSec, lSec, remoteName, localName);
-      }
-      else
-      {
-        AppendIns(out, L.ins, local);
-        if (!L.del) out.Append(baseLine);
-      }
-    }
-    else
-    {
-      // Both sides inserted at the same spot.
-      if (R.del == L.del && SameIns(R.ins, remote, L.ins, local))
-      {
-        // Identical change: apply once.
-        AppendIns(out, R.ins, remote);
-        if (!R.del) out.Append(baseLine);
-      }
-      else
-      {
-        tArray<tString> rSec, lSec;
-        SectionFor(R, baseLine, R.ins, remote, rSec);
-        SectionFor(L, baseLine, L.ins, local, lSec);
-        EmitConflict(out, numConflicts, rSec, lSec, remoteName, localName);
-      }
-    }
-  }
+`t`tif (!iR && !iL)
+`t`t{
+`t`t`t// Neither side touched this line (or both deleted it).
+`t`t`tif (!R.del || !L.del) out.Append(baseLine);
+`t`t}
+`t`telse if (iR && !iL)
+`t`t{
+`t`t`tif (L.del)
+`t`t`t{
+`t`t`t`t// Local deleted a line that remote modified/inserted around -> conflict.
+`t`t`t`ttArray<tString> rSec, lSec;
+`t`t`t`tSectionFor(R, baseLine, R.ins, remote, rSec);
+`t`t`t`tEmitConflict(out, numConflicts, rSec, lSec, remoteName, localName);
+`t`t`t}
+`t`t`telse
+`t`t`t{
+`t`t`t`tAppendIns(out, R.ins, remote);
+`t`t`t`tif (!R.del) out.Append(baseLine);
+`t`t`t}
+`t`t}
+`t`telse if (!iR && iL)
+`t`t{
+`t`t`tif (R.del)
+`t`t`t{
+`t`t`t`ttArray<tString> rSec, lSec;
+`t`t`t`tSectionFor(L, baseLine, L.ins, local, lSec);
+`t`t`t`tEmitConflict(out, numConflicts, rSec, lSec, remoteName, localName);
+`t`t`t}
+`t`t`telse
+`t`t`t{
+`t`t`t`tAppendIns(out, L.ins, local);
+`t`t`t`tif (!L.del) out.Append(baseLine);
+`t`t`t}
+`t`t}
+`t`telse
+`t`t{
+`t`t`t// Both sides inserted at the same spot.
+`t`t`tif (R.del == L.del && SameIns(R.ins, remote, L.ins, local))
+`t`t`t{
+`t`t`t`t// Identical change: apply once.
+`t`t`t`tAppendIns(out, R.ins, remote);
+`t`t`t`tif (!R.del) out.Append(baseLine);
+`t`t`t}
+`t`t`telse
+`t`t`t{
+`t`t`t`ttArray<tString> rSec, lSec;
+`t`t`t`tSectionFor(R, baseLine, R.ins, remote, rSec);
+`t`t`t`tSectionFor(L, baseLine, L.ins, local, lSec);
+`t`t`t`tEmitConflict(out, numConflicts, rSec, lSec, remoteName, localName);
+`t`t`t}
+`t`t}
+`t}
 
-  // Trailing insertions (after the last base line).
-  if (tailR.GetNumElements() > 0 || tailL.GetNumElements() > 0)
-  {
-    if (tailR.GetNumElements() == 0)
-    {
-      AppendIns(out, tailL, local);
-    }
-    else if (tailL.GetNumElements() == 0)
-    {
-      AppendIns(out, tailR, remote);
-    }
-    else if (SameIns(tailR, remote, tailL, local))
-    {
-      AppendIns(out, tailR, remote);
-    }
-    else
-    {
-      tArray<tString> rSec, lSec;
-      AppendIns(rSec, tailR, remote);
-      AppendIns(lSec, tailL, local);
-      EmitConflict(out, numConflicts, rSec, lSec, remoteName, localName);
-    }
-  }
+`t// Trailing insertions (after the last base line).
+`tif (tailR.GetNumElements() > 0 || tailL.GetNumElements() > 0)
+`t{
+`t`tif (tailR.GetNumElements() == 0)
+`t`t{
+`t`t`tAppendIns(out, tailL, local);
+`t`t}
+`t`telse if (tailL.GetNumElements() == 0)
+`t`t{
+`t`t`tAppendIns(out, tailR, remote);
+`t`t}
+`t`telse if (SameIns(tailR, remote, tailL, local))
+`t`t{
+`t`t`tAppendIns(out, tailR, remote);
+`t`t}
+`t`telse
+`t`t{
+`t`t`ttArray<tString> rSec, lSec;
+`t`t`tAppendIns(rSec, tailR, remote);
+`t`t`tAppendIns(lSec, tailL, local);
+`t`t`tEmitConflict(out, numConflicts, rSec, lSec, remoteName, localName);
+`t`t}
+`t}
 
-  return out;
+`treturn out;
 }

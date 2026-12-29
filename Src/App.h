@@ -10,68 +10,68 @@
 // All operational data is UTF-8 (tString). Wide chars appear only at Win32 boundaries.
 struct AppConfig
 {
-  int mode = 0;               // 1, 2 or 3 input files.
-  bool resultPanel = false;   // --resultpanel
-  tString fileRemote;
-  tString fileCommon;
-  tString fileLocal;
-  tString textRemote, textCommon, textLocal;
-  tString outputResult;       // --outputresult; empty means write fileLocal.
-  tString fontName = "ProggyVector";
-  Theme::Mode theme = Theme::Dark; // --theme (dark is the default)
+`tint mode = 0;               // 1, 2 or 3 input files.
+`tbool resultPanel = false;   // --resultpanel
+`ttString fileRemote;
+`ttString fileCommon;
+`ttString fileLocal;
+`ttString textRemote, textCommon, textLocal;
+`ttString outputResult;       // --outputresult; empty means write fileLocal.
+`ttString fontName = "ProggyVector";
+`tTheme::Mode theme = Theme::Dark; // --theme (dark is the default)
 };
 
 class App
 {
 public:
-  enum
-  {
-    IDM_FILE_COMMIT = 100,
-    IDM_FILE_EXIT,
-    IDM_VIEW_COLLAPSE,
-    IDM_VIEW_EXPAND,
-    IDM_VIEW_DARK,
-    IDM_VIEW_LIGHT,
-    IDM_MERGE_AUTOMERGE,
-    IDM_MERGE_FLIP,
-    IDM_HELP_ABOUT,
-    IDM_HELP_HELP,
+`tenum
+`t{
+`t`tIDM_FILE_COMMIT = 100,
+`t`tIDM_FILE_EXIT,
+`t`tIDM_VIEW_COLLAPSE,
+`t`tIDM_VIEW_EXPAND,
+`t`tIDM_VIEW_DARK,
+`t`tIDM_VIEW_LIGHT,
+`t`tIDM_MERGE_AUTOMERGE,
+`t`tIDM_MERGE_FLIP,
+`t`tIDM_HELP_ABOUT,
+`t`tIDM_HELP_HELP,
 
-    IDB_AUTOMERGE = 500,
-    IDB_FLIP,
-    IDB_COMMIT,
-  };
+`t`tIDB_AUTOMERGE = 500,
+`t`tIDB_FLIP,
+`t`tIDB_COMMIT,
+`t};
 
-  explicit App(WinHInstance hInstance);
-  ~App();
+`texplicit App(WinHInstance hInstance);
+`t~App();
 
-  bool Launch(AppConfig const& cfg);
-  void Run();
+`tbool Launch(AppConfig const& cfg);
+`tvoid Run();
 
-  static App* sApp;
-  static WinHwnd sHwnd;
+`tstatic App* sApp;
+`tstatic WinHwnd sHwnd;
 
 private:
-  static LRESULT CALLBACK WndProc(WinHwnd hwnd, UINT msg, WinWParam w, WinLParam l);
+`tstatic LRESULT CALLBACK WndProc(WinHwnd hwnd, UINT msg, WinWParam w, WinLParam l);
 
-  void BuildMenu();
-  void BuildButtons();
-  void RefreshUi();
-  void SetTheme(Theme::Mode mode);
-  void Commit();
-  bool ConfirmUnsaved();
-  void DoAutoMerge();
-  void DoFlip();
-  void ShowAbout();
-  void ShowHelp();
+`tvoid BuildMenu();
+`tvoid BuildButtons();
+`tvoid RefreshUi();
+`tvoid SetTheme(Theme::Mode mode);
+`tvoid Commit();
+`tbool ConfirmUnsaved();
+`tvoid DoAutoMerge();
+`tvoid DoFlip();
+`tvoid ShowAbout();
+`tvoid ShowHelp();
 
-  WinHwnd hwnd_ = nullptr;
-  WinHInstance hInst_ = nullptr;
-  AppConfig cfg_;
-  Theme::Mode themeMode_ = Theme::Dark;
-  MergeView* view_ = nullptr;
-  tString initialResult_;
-  WinHwnd btnAutoMerge_ = nullptr;
-  WinHwnd btnFlip_ = nullptr;
-  WinHwnd btnCommit_ = nullptr;
+`tWinHwnd hwnd_ = nullptr;
+`tWinHInstance hInst_ = nullptr;
+`tAppConfig cfg_;
+`tTheme::Mode themeMode_ = Theme::Dark;
+`tMergeView* view_ = nullptr;
+`ttString initialResult_;
+`tWinHwnd btnAutoMerge_ = nullptr;
+`tWinHwnd btnFlip_ = nullptr;
+`tWinHwnd btnCommit_ = nullptr;
 };

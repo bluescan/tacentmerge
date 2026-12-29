@@ -12,342 +12,342 @@ using M = Scintilla::Message;
 
 namespace ScrollbarStrip
 {
-  namespace
-  {
-    const int kWidth = 18;         // strip width in pixels
-    const int kMinThumb = 12;      // minimum draggable thumb height
-    const wchar_t kClass[] = L"TacentMergeSbStrip";
+`tnamespace
+`t{
+`t`tconst int kWidth = 18;         // strip width in pixels
+`t`tconst int kMinThumb = 12;      // minimum draggable thumb height
+`t`tconst wchar_t kClass[] = L"TacentMergeSbStrip";
 
-    struct StripState
-    {
-      WinHwnd panel = nullptr;
-      Theme::Mode mode = Theme::DefaultMode();
-      tArray<Marker> markers;
-      bool dragging = false;
-      int dragThumbTop = 0;   // thumb top (px) at drag start
-      int dragStartY = 0;     // mouse Y (px) at drag start
-    };
+`t`tstruct StripState
+`t`t{
+`t`t`tWinHwnd panel = nullptr;
+`t`t`tTheme::Mode mode = Theme::DefaultMode();
+`t`t`ttArray<Marker> markers;
+`t`t`tbool dragging = false;
+`t`t`tint dragThumbTop = 0;   // thumb top (px) at drag start
+`t`t`tint dragStartY = 0;     // mouse Y (px) at drag start
+`t`t};
 
-    StripState* State(WinHwnd h)
-    {
-      return reinterpret_cast<StripState*>(GetWindowLongPtrW(h, GWLP_USERDATA));
-    }
+`t`tStripState* State(WinHwnd h)
+`t`t{
+`t`t`treturn reinterpret_cast<StripState*>(GetWindowLongPtrW(h, GWLP_USERDATA));
+`t`t}
 
-    // The palette used to paint the strip for a given theme; the single source
-    // of truth is Theme::Table (so a theme change re-colours the strip too).
-    struct Palette { COLORREF track, thumb, border, add, del, mod, neutral; };
+`t`t// The palette used to paint the strip for a given theme; the single source
+`t`t// of truth is Theme::Table (so a theme change re-colours the strip too).
+`t`tstruct Palette { COLORREF track, thumb, border, add, del, mod, neutral; };
 
-    COLORREF Ref(tColour4b const& c) { return RGB(c.R, c.G, c.B); }
+`t`tCOLORREF Ref(tColour4b const& c) { return RGB(c.R, c.G, c.B); }
 
-    Palette PaletteFor(Theme::Mode m)
-    {
-      Theme::Colours const& c = Theme::Table(m);
-      return {
-        Ref(c.stripTrack),   // track
-        Ref(c.stripThumb),   // thumb
-        Ref(c.stripBorder),  // left border
-        Ref(c.stripGreen),   // addition (green)
-        Ref(c.stripRed),     // deletion (red)
-        Ref(c.stripAmber),   // modified (amber)
-        Ref(c.stripNeutral), // neutral
-      };
-    }
+`t`tPalette PaletteFor(Theme::Mode m)
+`t`t{
+`t`t`tTheme::Colours const& c = Theme::Table(m);
+`t`t`treturn {
+`t`t`t`tRef(c.stripTrack),   // track
+`t`t`t`tRef(c.stripThumb),   // thumb
+`t`t`t`tRef(c.stripBorder),  // left border
+`t`t`t`tRef(c.stripGreen),   // addition (green)
+`t`t`t`tRef(c.stripRed),     // deletion (red)
+`t`t`t`tRef(c.stripAmber),   // modified (amber)
+`t`t`t`tRef(c.stripNeutral), // neutral
+`t`t`t};
+`t`t}
 
-    COLORREF ColorFor(Mark mk, Theme::Mode mode)
-    {
-      Palette p = PaletteFor(mode);
-      switch (mk)
-      {
-        case Mark::Addition:   return p.add;
-        case Mark::Deletion:   return p.del;
-        case Mark::Modified:   return p.mod;
-        case Mark::Neutral:    return p.neutral;
-      }
-      return p.neutral;
-    }
+`t`tCOLORREF ColorFor(Mark mk, Theme::Mode mode)
+`t`t{
+`t`t`tPalette p = PaletteFor(mode);
+`t`t`tswitch (mk)
+`t`t`t{
+`t`t`t`tcase Mark::Addition:   return p.add;
+`t`t`t`tcase Mark::Deletion:   return p.del;
+`t`t`t`tcase Mark::Modified:   return p.mod;
+`t`t`t`tcase Mark::Neutral:    return p.neutral;
+`t`t`t}
+`t`t`treturn p.neutral;
+`t`t}
 
-    // Scroll state of the bound panel, in whole-line units.
-    struct ScrollInfo { int total; int top; int page; };
+`t`t// Scroll state of the bound panel, in whole-line units.
+`t`tstruct ScrollInfo { int total; int top; int page; };
 
-    ScrollInfo ScrollInfoFor(WinHwnd panel)
-    {
-      ScrollInfo si { 1, 0, 1 };
-      if (!panel) return si;
-      si.total = Editor::GetLineCount(panel);
-      if (si.total < 1) si.total = 1;
-      si.top = Editor::FirstVisibleLine(panel);
-      if (si.top < 0) si.top = 0;
-      int lineH = int(Editor::Send(panel, M::TextHeight, 0));
-      if (lineH < 1) lineH = 14;
-      WinRect rc{}; GetClientRect(panel, &rc);
-      int page = (rc.bottom - rc.top) / lineH;
-      if (page < 1) page = 1;
-      if (page > si.total) page = si.total;
-      si.page = page;
-      return si;
-    }
+`t`tScrollInfo ScrollInfoFor(WinHwnd panel)
+`t`t{
+`t`t`tScrollInfo si { 1, 0, 1 };
+`t`t`tif (!panel) return si;
+`t`t`tsi.total = Editor::GetLineCount(panel);
+`t`t`tif (si.total < 1) si.total = 1;
+`t`t`tsi.top = Editor::FirstVisibleLine(panel);
+`t`t`tif (si.top < 0) si.top = 0;
+`t`t`tint lineH = int(Editor::Send(panel, M::TextHeight, 0));
+`t`t`tif (lineH < 1) lineH = 14;
+`t`t`tWinRect rc{}; GetClientRect(panel, &rc);
+`t`t`tint page = (rc.bottom - rc.top) / lineH;
+`t`t`tif (page < 1) page = 1;
+`t`t`tif (page > si.total) page = si.total;
+`t`t`tsi.page = page;
+`t`t`treturn si;
+`t`t}
 
-    // Standard scrollbar thumb geometry (trackH pixels tall).
-    RECT ThumbRect(int trackH, int total, int top, int page)
-    {
-      RECT r { 1, 0, kWidth - 1, 0 };
-      if (trackH <= 0) return r;
-      if (total <= 1 || page >= total)
-      {
-        r.top = 0; r.bottom = trackH;      // whole document fits: fill the track
-        return r;
-      }
-      double len = (double)page / (double)total * (double)trackH;
-      if (len < (double)kMinThumb) len = (double)kMinThumb;
-      int maxTop = trackH - (int)len;
-      if (maxTop < 0) maxTop = 0;
-      double frac = (double)top / (double)(total - page);
-      int t = (int)(frac * (double)maxTop);
-      if (t < 0) t = 0;
-      if (t > maxTop) t = maxTop;
-      r.top = t;
-      r.bottom = t + (int)len;
-      return r;
-    }
+`t`t// Standard scrollbar thumb geometry (trackH pixels tall).
+`t`tRECT ThumbRect(int trackH, int total, int top, int page)
+`t`t{
+`t`t`tRECT r { 1, 0, kWidth - 1, 0 };
+`t`t`tif (trackH <= 0) return r;
+`t`t`tif (total <= 1 || page >= total)
+`t`t`t{
+`t`t`t`tr.top = 0; r.bottom = trackH;      // whole document fits: fill the track
+`t`t`t`treturn r;
+`t`t`t}
+`t`t`tdouble len = (double)page / (double)total * (double)trackH;
+`t`t`tif (len < (double)kMinThumb) len = (double)kMinThumb;
+`t`t`tint maxTop = trackH - (int)len;
+`t`t`tif (maxTop < 0) maxTop = 0;
+`t`t`tdouble frac = (double)top / (double)(total - page);
+`t`t`tint t = (int)(frac * (double)maxTop);
+`t`t`tif (t < 0) t = 0;
+`t`t`tif (t > maxTop) t = maxTop;
+`t`t`tr.top = t;
+`t`t`tr.bottom = t + (int)len;
+`t`t`treturn r;
+`t`t}
 
-    int TopFromThumbTop(int trackH, int total, int page, int thumbTop)
-    {
-      if (total <= 1 || page >= total) return 0;
-      double len = (double)page / (double)total * (double)trackH;
-      if (len < (double)kMinThumb) len = (double)kMinThumb;
-      int maxTop = trackH - (int)len;
-      if (maxTop <= 0) return 0;
-      if (thumbTop < 0) thumbTop = 0;
-      if (thumbTop > maxTop) thumbTop = maxTop;
-      double frac = (double)thumbTop / (double)maxTop;
-      int top = (int)(frac * (double)(total - page));
-      if (top < 0) top = 0;
-      int maxVal = total - page;
-      if (top > maxVal) top = maxVal;
-      return top;
-    }
+`t`tint TopFromThumbTop(int trackH, int total, int page, int thumbTop)
+`t`t{
+`t`t`tif (total <= 1 || page >= total) return 0;
+`t`t`tdouble len = (double)page / (double)total * (double)trackH;
+`t`t`tif (len < (double)kMinThumb) len = (double)kMinThumb;
+`t`t`tint maxTop = trackH - (int)len;
+`t`t`tif (maxTop <= 0) return 0;
+`t`t`tif (thumbTop < 0) thumbTop = 0;
+`t`t`tif (thumbTop > maxTop) thumbTop = maxTop;
+`t`t`tdouble frac = (double)thumbTop / (double)maxTop;
+`t`t`tint top = (int)(frac * (double)(total - page));
+`t`t`tif (top < 0) top = 0;
+`t`t`tint maxVal = total - page;
+`t`t`tif (top > maxVal) top = maxVal;
+`t`t`treturn top;
+`t`t}
 
-    void PaintStrip(HDC hdc, WinHwnd h)
-    {
-      StripState* S = State(h);
-      WinRect rc{}; GetClientRect(h, &rc);
-      int W = rc.right - rc.left;
-      int H = rc.bottom - rc.top;
-      Theme::Mode mode = S ? S->mode : Theme::DefaultMode();
-      Palette p = PaletteFor(mode);
+`t`tvoid PaintStrip(HDC hdc, WinHwnd h)
+`t`t{
+`t`t`tStripState* S = State(h);
+`t`t`tWinRect rc{}; GetClientRect(h, &rc);
+`t`t`tint W = rc.right - rc.left;
+`t`t`tint H = rc.bottom - rc.top;
+`t`t`tTheme::Mode mode = S ? S->mode : Theme::DefaultMode();
+`t`t`tPalette p = PaletteFor(mode);
 
-      HBRUSH bTrack = CreateSolidBrush(p.track);
-      FillRect(hdc, &rc, bTrack);
+`t`t`tHBRUSH bTrack = CreateSolidBrush(p.track);
+`t`t`tFillRect(hdc, &rc, bTrack);
 
-      // Left border line separating the strip from the text.
-      HBRUSH bBorder = CreateSolidBrush(p.border);
-      RECT bl = { 0, 0, 1, H };
-      FillRect(hdc, &bl, bBorder);
+`t`t`t// Left border line separating the strip from the text.
+`t`t`tHBRUSH bBorder = CreateSolidBrush(p.border);
+`t`t`tRECT bl = { 0, 0, 1, H };
+`t`t`tFillRect(hdc, &bl, bBorder);
 
-      // Thumb.
-      if (S && S->panel)
-      {
-        ScrollInfo si = ScrollInfoFor(S->panel);
-        RECT tr = ThumbRect(H, si.total, si.top, si.page);
-        if (tr.bottom - tr.top >= 2)
-        {
-          HBRUSH bThumb = CreateSolidBrush(p.thumb);
-          FillRect(hdc, &tr, bThumb);
-          DeleteObject(bThumb);
-        }
-      }
+`t`t`t// Thumb.
+`t`t`tif (S && S->panel)
+`t`t`t{
+`t`t`t`tScrollInfo si = ScrollInfoFor(S->panel);
+`t`t`t`tRECT tr = ThumbRect(H, si.total, si.top, si.page);
+`t`t`t`tif (tr.bottom - tr.top >= 2)
+`t`t`t`t{
+`t`t`t`t`tHBRUSH bThumb = CreateSolidBrush(p.thumb);
+`t`t`t`t`tFillRect(hdc, &tr, bThumb);
+`t`t`t`t`tDeleteObject(bThumb);
+`t`t`t`t}
+`t`t`t}
 
-      // Markers, drawn last so they stay visible over the thumb. One brush per
-      // type that is present.
-      if (S && S->markers.GetNumElements() > 0)
-      {
-        bool present[4] = { false, false, false, false };
-        for (int i = 0; i < S->markers.GetNumElements(); i++)
-          present[int(S->markers[i].type)] = true;
-        HBRUSH brushes[4] = { nullptr, nullptr, nullptr, nullptr };
-        for (int t = 0; t < 4; t++)
-          if (present[t]) brushes[t] = CreateSolidBrush(ColorFor((Mark)t, mode));
-        for (int i = 0; i < S->markers.GetNumElements(); i++)
-        {
-          Marker const& mk = S->markers[i];
-          int y = (int)(mk.frac * (double)H);
-          if (y < 0) y = 0;
-          if (y > H - 1) y = H - 1;
-          int h = mk.height > 0 ? mk.height : 4;
-          RECT r = { 1, y, W - 1, y + h };
-          if (r.bottom > H) r.bottom = H;
-          FillRect(hdc, &r, brushes[int(mk.type)]);
-        }
-        for (int t = 0; t < 4; t++)
-          if (brushes[t]) DeleteObject(brushes[t]);
-      }
+`t`t`t// Markers, drawn last so they stay visible over the thumb. One brush per
+`t`t`t// type that is present.
+`t`t`tif (S && S->markers.GetNumElements() > 0)
+`t`t`t{
+`t`t`t`tbool present[4] = { false, false, false, false };
+`t`t`t`tfor (int i = 0; i < S->markers.GetNumElements(); i++)
+`t`t`t`t`tpresent[int(S->markers[i].type)] = true;
+`t`t`t`tHBRUSH brushes[4] = { nullptr, nullptr, nullptr, nullptr };
+`t`t`t`tfor (int t = 0; t < 4; t++)
+`t`t`t`t`tif (present[t]) brushes[t] = CreateSolidBrush(ColorFor((Mark)t, mode));
+`t`t`t`tfor (int i = 0; i < S->markers.GetNumElements(); i++)
+`t`t`t`t{
+`t`t`t`t`tMarker const& mk = S->markers[i];
+`t`t`t`t`tint y = (int)(mk.frac * (double)H);
+`t`t`t`t`tif (y < 0) y = 0;
+`t`t`t`t`tif (y > H - 1) y = H - 1;
+`t`t`t`t`tint h = mk.height > 0 ? mk.height : 4;
+`t`t`t`t`tRECT r = { 1, y, W - 1, y + h };
+`t`t`t`t`tif (r.bottom > H) r.bottom = H;
+`t`t`t`t`tFillRect(hdc, &r, brushes[int(mk.type)]);
+`t`t`t`t}
+`t`t`t`tfor (int t = 0; t < 4; t++)
+`t`t`t`t`tif (brushes[t]) DeleteObject(brushes[t]);
+`t`t`t}
 
-      DeleteObject(bBorder);
-      DeleteObject(bTrack);
-    }
+`t`t`tDeleteObject(bBorder);
+`t`t`tDeleteObject(bTrack);
+`t`t}
 
-    LRESULT CALLBACK StripProc(WinHwnd h, UINT msg, WinWParam w, WinLParam l)
-    {
-      StripState* S = State(h);
-      switch (msg)
-      {
-        case WM_NCCREATE:
-        {
-          WinCreateStruct* cs = reinterpret_cast<WinCreateStruct*>(l);
-          SetWindowLongPtrW(h, GWLP_USERDATA, reinterpret_cast<WinLongPtr>(cs->lpCreateParams));
-          return DefWindowProcW(h, msg, w, l);
-        }
+`t`tLRESULT CALLBACK StripProc(WinHwnd h, UINT msg, WinWParam w, WinLParam l)
+`t`t{
+`t`t`tStripState* S = State(h);
+`t`t`tswitch (msg)
+`t`t`t{
+`t`t`t`tcase WM_NCCREATE:
+`t`t`t`t{
+`t`t`t`t`tWinCreateStruct* cs = reinterpret_cast<WinCreateStruct*>(l);
+`t`t`t`t`tSetWindowLongPtrW(h, GWLP_USERDATA, reinterpret_cast<WinLongPtr>(cs->lpCreateParams));
+`t`t`t`t`treturn DefWindowProcW(h, msg, w, l);
+`t`t`t`t}
 
-        case WM_DESTROY:
-          delete S;
-          SetWindowLongPtrW(h, GWLP_USERDATA, 0);
-          return 0;
+`t`t`t`tcase WM_DESTROY:
+`t`t`t`t`tdelete S;
+`t`t`t`t`tSetWindowLongPtrW(h, GWLP_USERDATA, 0);
+`t`t`t`t`treturn 0;
 
-        case WM_ERASEBKGND:
-          return 1;   // we paint the whole area in WM_PAINT
+`t`t`t`tcase WM_ERASEBKGND:
+`t`t`t`t`treturn 1;   // we paint the whole area in WM_PAINT
 
-        case WM_PAINT:
-        {
-          PAINTSTRUCT ps{};
-          HDC hdc = BeginPaint(h, &ps);
-          PaintStrip(hdc, h);
-          EndPaint(h, &ps);
-          return 0;
-        }
+`t`t`t`tcase WM_PAINT:
+`t`t`t`t{
+`t`t`t`t`tPAINTSTRUCT ps{};
+`t`t`t`t`tHDC hdc = BeginPaint(h, &ps);
+`t`t`t`t`tPaintStrip(hdc, h);
+`t`t`t`t`tEndPaint(h, &ps);
+`t`t`t`t`treturn 0;
+`t`t`t`t}
 
-        case WM_LBUTTONDOWN:
-        {
-          if (S && S->panel)
-          {
-            int x = GET_X_LPARAM(l);
-            int y = GET_Y_LPARAM(l);
-            WinRect rc{}; GetClientRect(h, &rc);
-            int trackH = rc.bottom - rc.top;
-            ScrollInfo si = ScrollInfoFor(S->panel);
-            RECT tr = ThumbRect(trackH, si.total, si.top, si.page);
-            if (x >= tr.left && x <= tr.right && y >= tr.top && y <= tr.bottom)
-            {
-              S->dragging = true;
-              S->dragThumbTop = tr.top;
-              S->dragStartY = y;
-              SetCapture(h);
-            }
-            else
-            {
-              int newThumbTop = y - (tr.bottom - tr.top) / 2;
-              int top = TopFromThumbTop(trackH, si.total, si.page, newThumbTop);
-              Editor::SetVerticalScroll(S->panel, top);
-              Invalidate(h);
-            }
-          }
-          return 0;
-        }
+`t`t`t`tcase WM_LBUTTONDOWN:
+`t`t`t`t{
+`t`t`t`t`tif (S && S->panel)
+`t`t`t`t`t{
+`t`t`t`t`t`tint x = GET_X_LPARAM(l);
+`t`t`t`t`t`tint y = GET_Y_LPARAM(l);
+`t`t`t`t`t`tWinRect rc{}; GetClientRect(h, &rc);
+`t`t`t`t`t`tint trackH = rc.bottom - rc.top;
+`t`t`t`t`t`tScrollInfo si = ScrollInfoFor(S->panel);
+`t`t`t`t`t`tRECT tr = ThumbRect(trackH, si.total, si.top, si.page);
+`t`t`t`t`t`tif (x >= tr.left && x <= tr.right && y >= tr.top && y <= tr.bottom)
+`t`t`t`t`t`t{
+`t`t`t`t`t`t`tS->dragging = true;
+`t`t`t`t`t`t`tS->dragThumbTop = tr.top;
+`t`t`t`t`t`t`tS->dragStartY = y;
+`t`t`t`t`t`t`tSetCapture(h);
+`t`t`t`t`t`t}
+`t`t`t`t`t`telse
+`t`t`t`t`t`t{
+`t`t`t`t`t`t`tint newThumbTop = y - (tr.bottom - tr.top) / 2;
+`t`t`t`t`t`t`tint top = TopFromThumbTop(trackH, si.total, si.page, newThumbTop);
+`t`t`t`t`t`t`tEditor::SetVerticalScroll(S->panel, top);
+`t`t`t`t`t`t`tInvalidate(h);
+`t`t`t`t`t`t}
+`t`t`t`t`t}
+`t`t`t`t`treturn 0;
+`t`t`t`t}
 
-        case WM_MOUSEMOVE:
-        {
-          if (S && S->dragging && S->panel)
-          {
-            int y = GET_Y_LPARAM(l);
-            WinRect rc{}; GetClientRect(h, &rc);
-            int trackH = rc.bottom - rc.top;
-            ScrollInfo si = ScrollInfoFor(S->panel);
-            int newThumbTop = S->dragThumbTop + (y - S->dragStartY);
-            int top = TopFromThumbTop(trackH, si.total, si.page, newThumbTop);
-            Editor::SetVerticalScroll(S->panel, top);
-            Invalidate(h);
-          }
-          return 0;
-        }
+`t`t`t`tcase WM_MOUSEMOVE:
+`t`t`t`t{
+`t`t`t`t`tif (S && S->dragging && S->panel)
+`t`t`t`t`t{
+`t`t`t`t`t`tint y = GET_Y_LPARAM(l);
+`t`t`t`t`t`tWinRect rc{}; GetClientRect(h, &rc);
+`t`t`t`t`t`tint trackH = rc.bottom - rc.top;
+`t`t`t`t`t`tScrollInfo si = ScrollInfoFor(S->panel);
+`t`t`t`t`t`tint newThumbTop = S->dragThumbTop + (y - S->dragStartY);
+`t`t`t`t`t`tint top = TopFromThumbTop(trackH, si.total, si.page, newThumbTop);
+`t`t`t`t`t`tEditor::SetVerticalScroll(S->panel, top);
+`t`t`t`t`t`tInvalidate(h);
+`t`t`t`t`t}
+`t`t`t`t`treturn 0;
+`t`t`t`t}
 
-        case WM_LBUTTONUP:
-        {
-          if (S && S->dragging)
-          {
-            S->dragging = false;
-            ReleaseCapture();
-          }
-          return 0;
-        }
+`t`t`t`tcase WM_LBUTTONUP:
+`t`t`t`t{
+`t`t`t`t`tif (S && S->dragging)
+`t`t`t`t`t{
+`t`t`t`t`t`tS->dragging = false;
+`t`t`t`t`t`tReleaseCapture();
+`t`t`t`t`t}
+`t`t`t`t`treturn 0;
+`t`t`t`t}
 
-        case WM_MOUSEWHEEL:
-        {
-          // Forward to the panel so Scintilla applies its own wheel handling,
-          // with correct coordinates.
-          if (S && S->panel)
-          {
-            POINT pt{};
-            GetCursorPos(&pt);
-            ScreenToClient(S->panel, &pt);
-            LPARAM lp = MAKELPARAM((short)pt.x, (short)pt.y) | ((LPARAM)w << 16);
-            SendMessageW(S->panel, WM_MOUSEWHEEL, w, lp);
-          }
-          return 0;
-        }
-      }
-      return DefWindowProcW(h, msg, w, l);
-    }
-  }
+`t`t`t`tcase WM_MOUSEWHEEL:
+`t`t`t`t{
+`t`t`t`t`t// Forward to the panel so Scintilla applies its own wheel handling,
+`t`t`t`t`t// with correct coordinates.
+`t`t`t`t`tif (S && S->panel)
+`t`t`t`t`t{
+`t`t`t`t`t`tPOINT pt{};
+`t`t`t`t`t`tGetCursorPos(&pt);
+`t`t`t`t`t`tScreenToClient(S->panel, &pt);
+`t`t`t`t`t`tLPARAM lp = MAKELPARAM((short)pt.x, (short)pt.y) | ((LPARAM)w << 16);
+`t`t`t`t`t`tSendMessageW(S->panel, WM_MOUSEWHEEL, w, lp);
+`t`t`t`t`t}
+`t`t`t`t`treturn 0;
+`t`t`t`t}
+`t`t`t}
+`t`t`treturn DefWindowProcW(h, msg, w, l);
+`t`t}
+`t}
 
-  int Width()
-  {
-    return kWidth;
-  }
+`tint Width()
+`t{
+`t`treturn kWidth;
+`t}
 
-  WinHwnd Create(WinHwnd parent, WinHwnd panel, Theme::Mode mode)
-  {
-    if (!parent) return nullptr;
-    static bool sRegistered = false;
-    if (!sRegistered)
-    {
-      WNDCLASSW wc{};
-      wc.lpfnWndProc = &StripProc;
-      wc.hInstance = GetModuleHandleW(nullptr);
-      wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
-      wc.hbrBackground = nullptr;      // painted in WM_PAINT
-      wc.lpszClassName = kClass;
-      if (!RegisterClassW(&wc)) return nullptr;
-      sRegistered = true;
-    }
+`tWinHwnd Create(WinHwnd parent, WinHwnd panel, Theme::Mode mode)
+`t{
+`t`tif (!parent) return nullptr;
+`t`tstatic bool sRegistered = false;
+`t`tif (!sRegistered)
+`t`t{
+`t`t`tWNDCLASSW wc{};
+`t`t`twc.lpfnWndProc = &StripProc;
+`t`t`twc.hInstance = GetModuleHandleW(nullptr);
+`t`t`twc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+`t`t`twc.hbrBackground = nullptr;      // painted in WM_PAINT
+`t`t`twc.lpszClassName = kClass;
+`t`t`tif (!RegisterClassW(&wc)) return nullptr;
+`t`t`tsRegistered = true;
+`t`t}
 
-    StripState* st = new StripState();
-    st->panel = panel;
-    st->mode = mode;
-    WinHwnd h = CreateWindowExW(
-      0,
-      kClass,
-      reinterpret_cast<LPCWSTR>(L""),
-      WS_CHILD | WS_VISIBLE,
-      0, 0, kWidth, 100,
-      parent,
-      nullptr,
-      GetModuleHandleW(nullptr),
-      st);
-    return h;
-  }
+`t`tStripState* st = new StripState();
+`t`tst->panel = panel;
+`t`tst->mode = mode;
+`t`tWinHwnd h = CreateWindowExW(
+`t`t`t0,
+`t`t`tkClass,
+`t`t`treinterpret_cast<LPCWSTR>(L""),
+`t`t`tWS_CHILD | WS_VISIBLE,
+`t`t`t0, 0, kWidth, 100,
+`t`t`tparent,
+`t`t`tnullptr,
+`t`t`tGetModuleHandleW(nullptr),
+`t`t`tst);
+`t`treturn h;
+`t}
 
-  void SetMarkers(WinHwnd strip, Marker const* m, int n)
-  {
-    StripState* S = State(strip);
-    if (!S) return;
-    S->markers = tArray<Marker>();
-    if (m && n > 0)
-    {
-      S->markers.ResizeTo(n);
-      for (int i = 0; i < n; i++) S->markers[i] = m[i];
-    }
-    Invalidate(strip);
-  }
+`tvoid SetMarkers(WinHwnd strip, Marker const* m, int n)
+`t{
+`t`tStripState* S = State(strip);
+`t`tif (!S) return;
+`t`tS->markers = tArray<Marker>();
+`t`tif (m && n > 0)
+`t`t{
+`t`t`tS->markers.ResizeTo(n);
+`t`t`tfor (int i = 0; i < n; i++) S->markers[i] = m[i];
+`t`t}
+`t`tInvalidate(strip);
+`t}
 
-  void SetTheme(WinHwnd strip, Theme::Mode mode)
-  {
-    StripState* S = State(strip);
-    if (!S) return;
-    S->mode = mode;
-    Invalidate(strip);
-  }
+`tvoid SetTheme(WinHwnd strip, Theme::Mode mode)
+`t{
+`t`tStripState* S = State(strip);
+`t`tif (!S) return;
+`t`tS->mode = mode;
+`t`tInvalidate(strip);
+`t}
 
-  void Invalidate(WinHwnd strip)
-  {
-    if (strip) InvalidateRect(strip, nullptr, FALSE);
-  }
+`tvoid Invalidate(WinHwnd strip)
+`t{
+`t`tif (strip) InvalidateRect(strip, nullptr, FALSE);
+`t}
 }
