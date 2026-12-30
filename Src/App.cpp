@@ -84,10 +84,9 @@ LRESULT CALLBACK App::WndProc(WinHwnd hwnd, UINT msg, WinWParam w, WinLParam l)
 
 		case WM_PAINT:
 		{
-			// The client area is fully covered by the editor panels, so the parent
-			// itself has nothing to paint (diff markers live on the scrollbars).
 			PAINTSTRUCT ps {};
-			BeginPaint(hwnd, &ps);
+			HDC hdc = BeginPaint(hwnd, &ps);
+			if (app && app->view_) app->view_->PaintBars(hdc);
 			EndPaint(hwnd, &ps);
 			return 0;
 		}

@@ -73,37 +73,13 @@ void MergeView::BuildPanels()
 		P->hwnd = Editor::Create(parent_);
 		if (!P->hwnd) return;
 		ApplyThemeTo(P->hwnd, path);
-		// Create the per-panel title bar (shows file name) and status bar (line, col, encoding).
-		int panelIdx = (int)(P - &remote_);
-		tString baseName = tSystem::tGetFileBaseName(path);
-		int nWide = baseName.GetUTF16(nullptr);
-		tArray<char16_t> wName;
-		wName.ResizeTo(nWide);
-		if (nWide > 0) baseName.GetUTF16(wName.GetElements());
-		P->titleBar = CreateWindowExW(0,
-			reinterpret_cast<LPCWSTR>(L"STATIC"),
-			reinterpret_cast<LPCWSTR>(wName.GetElements()),
-			WS_CHILD|WS_VISIBLE|SS_CENTER, 0,0,100,28,
-			parent_,
-			reinterpret_cast<HMENU>(static_cast<WinIntPtr>(0xB000+panelIdx)),
-			reinterpret_cast<HINSTANCE>(GetWindowLongPtrW(parent_, GWLP_HINSTANCE)), nullptr);
-		SendMessageW(P->titleBar, 0x1705, 0, 8);
-		P->statusBarL = CreateWindowExW(0,
-			reinterpret_cast<LPCWSTR>(L"STATIC"),
-			reinterpret_cast<LPCWSTR>(L"Ln 1, Col 1"),
-			WS_CHILD|WS_VISIBLE|SS_LEFT, 0,0,100,30,
-			parent_,
-			reinterpret_cast<HMENU>(static_cast<WinIntPtr>(0xB100+panelIdx)),
-			reinterpret_cast<HINSTANCE>(GetWindowLongPtrW(parent_, GWLP_HINSTANCE)), nullptr);
-		SendMessageW(P->statusBarL, 0x1705, 0, 9);
-		P->statusBarR = CreateWindowExW(0,
-			reinterpret_cast<LPCWSTR>(L"STATIC"),
-			reinterpret_cast<LPCWSTR>(L"UTF-8  LF"),
-			WS_CHILD|WS_VISIBLE|SS_RIGHT, 0,0,100,30,
-			parent_,
-			reinterpret_cast<HMENU>(static_cast<WinIntPtr>(0xB200+panelIdx)),
-			reinterpret_cast<HINSTANCE>(GetWindowLongPtrW(parent_, GWLP_HINSTANCE)), nullptr);
-		SendMessageW(P->statusBarR, 0x1705, 0, 9);
+		// Initialize the bar text (painted by the parent in WM_PAINT).
+		{
+			tString enc = (P->encoding == 2) ? "UTF-32" : (P->encoding == 1) ? "UTF-16" : "UTF-8";
+			tString eol = (P->lineEnding == 3) ? "MIX" : (P->lineEnding == 2) ? "CR" : (P->lineEnding == 1) ? "CRLF" : "LF";
+			P->statusL = "Ln 1, Col 1";
+			P->statusR = enc + "  " + eol;
+		}
 		Editor::SetText(P->hwnd, text);
 		Editor::SetReadOnly(P->hwnd, readOnly);
 		// The native vertical scrollbar is replaced by our own owner-drawn strip
@@ -636,6 +612,109 @@ void MergeView::InvalidateStrips()
 }
 
 
+void MergeView::PaintBars(HDC hdc)
+{
+	WinRect rc;
+	GetClientRect(parent_, &rc);
+	int W = rc.right;
+	int H = rc.bottom;
+
+	bool dark = (themeMode_ == Theme::Dark);
+	COLORREF barBg = dark ? RGB(45, 45, 48) : RGB(240, 240, 240);
+	COLORREF fg = dark ? RGB(220, 220, 220) : RGB(30, 30, 30);
+	int titleH = 28;
+	int statusH = 30;
+
+	// Create the font for bar text.
+	tArray<char16_t> wFont;
+	int n = fontName_.GetUTF16(nullptr);
+	wFont.ResizeTo(n);
+	if (n > 0) fontName_.GetUTF16(wFont.GetElements());
+	LOGFONTW lf {};
+	lf.lfHeight = -12;
+	lf.lfWeight = FW_NORMAL;
+	lf.lfCharSet = DEFAULT_CHARSET;
+	if (n > 0)
+	{
+		int copyLen = (n < LF_FACESIZE - 1) ? n : LF_FACESIZE - 1;
+		wcsncpy_s(lf.lfFaceName, LF_FACESIZE, reinterpret_cast<const wchar_t*>(wFont.GetElements()), copyLen);
+	}
+	HFONT font = CreateFontIndirectW(&lf);
+	HFONT oldFont = (HFONT)SelectObject(hdc, font);
+
+	SetBkColor(hdc, barBg);
+	SetTextColor(hdc, fg);
+	HBRUSH barBrush = CreateSolidBrush(barBg);
+
+	// Determine which panels are visible and their layout.
+	MvPanel panels[4];
+	int nPanels = 0;
+	if (mode_ == 1)
+		panels[nPanels++] = MvPanel::Local;
+	else if (mode_ == 2)
+	{
+		panels[nPanels++] = MvPanel::Remote;
+		panels[nPanels++] = MvPanel::Local;
+	}
+	else
+	{
+		panels[nPanels++] = MvPanel::Remote;
+		if (resultPanel_ && !showingBase_)
+			panels[nPanels++] = MvPanel::Result;
+		else
+			panels[nPanels++] = MvPanel::Common;
+		panels[nPanels++] = MvPanel::Local;
+	}
+
+	int stripW = ScrollbarStrip::Width();
+	int cellW = W / nPanels;
+	if (cellW < 60) cellW = 60;
+	int x = 0;
+
+	for (int i = 0; i < nPanels; i++)
+	{
+		int w = (i == nPanels - 1) ? (W - x) : cellW;
+		MvPanelState* P = State(panels[i]);
+
+		// Title bar background + text.
+		WinRect titleRc = { x, 0, x + w, titleH };
+		FillRect(hdc, &titleRc, barBrush);
+		tString baseName = tSystem::tGetFileBaseName(P->path);
+		int nWide = baseName.GetUTF16(nullptr);
+		tArray<char16_t> wName;
+		wName.ResizeTo(nWide);
+		if (nWide > 0) baseName.GetUTF16(wName.GetElements());
+		WinRect textRc = { x + 4, 0, x + w - 4, titleH };
+		DrawTextW(hdc, reinterpret_cast<LPCWSTR>(wName.GetElements()), -1, &textRc, DT_VCENTER | DT_CENTER | DT_SINGLELINE | DT_NOPREFIX);
+
+		// Status bar background + left text.
+		WinRect statusRc = { x, H - statusH, x + w, H };
+		FillRect(hdc, &statusRc, barBrush);
+		int nL = P->statusL.GetUTF16(nullptr);
+		tArray<char16_t> wL;
+		wL.ResizeTo(nL);
+		if (nL > 0) P->statusL.GetUTF16(wL.GetElements());
+		int half = w / 2;
+		WinRect leftRc = { x + 4, H - statusH, x + half, H };
+		DrawTextW(hdc, reinterpret_cast<LPCWSTR>(wL.GetElements()), -1, &leftRc, DT_VCENTER | DT_LEFT | DT_SINGLELINE | DT_NOPREFIX);
+
+		// Status bar right text.
+		int nR = P->statusR.GetUTF16(nullptr);
+		tArray<char16_t> wR;
+		wR.ResizeTo(nR);
+		if (nR > 0) P->statusR.GetUTF16(wR.GetElements());
+		WinRect rightRc = { x + half, H - statusH, x + w - 4, H };
+		DrawTextW(hdc, reinterpret_cast<LPCWSTR>(wR.GetElements()), -1, &rightRc, DT_VCENTER | DT_RIGHT | DT_SINGLELINE | DT_NOPREFIX);
+
+		x += w;
+	}
+
+	SelectObject(hdc, oldFont);
+	DeleteObject(font);
+	DeleteObject(barBrush);
+}
+
+
 void MergeView::SyncScrolls(MvPanel from)
 {
 	MvPanelState const& P = (from == MvPanel::Remote) ? remote_ : local_;
@@ -703,24 +782,25 @@ void MergeView::OnNotify(WinHwnd from, int code)
 
 	
 	
-		// Update the status bar for the panel that sent the notification.
+		// Update the status bar text for the panel that sent the notification.
 		MvPanelState* SP = nullptr;
 		if (from == remote_.hwnd) SP = &remote_;
 		else if (from == common_.hwnd) SP = &common_;
 		else if (from == local_.hwnd) SP = &local_;
 		else if (from == result_.hwnd) SP = &result_;
-		if (SP && SP->statusBarL)
+		if (SP)
 		{
 			int caretPos = int(Editor::Send(from, M::GetCurrentPos));
 			int line = int(Editor::Send(from, M::LineFromPosition, caretPos)) + 1;
 			int col = int(Editor::Send(from, M::GetColumn, caretPos)) + 1;
-			const wchar_t* encStr = (SP->encoding == 2) ? L"UTF-32" : (SP->encoding == 1) ? L"UTF-16" : L"UTF-8";
-			const wchar_t* eolStr = (SP->lineEnding == 3) ? L"MIX" : (SP->lineEnding == 2) ? L"CR" : (SP->lineEnding == 1) ? L"CRLF" : L"LF";
-			wchar_t buf[64];
-			swprintf_s(buf, L"Ln %d, Col %d", line, col);
-			SetWindowTextW(SP->statusBarL, buf);
-			swprintf_s(buf, L"%s  %s", encStr, eolStr);
-			if (SP->statusBarR) SetWindowTextW(SP->statusBarR, buf);
+			char buf[64];
+			sprintf_s(buf, "Ln %d, Col %d", line, col);
+			SP->statusL = buf;
+			// Invalidate the status bar area to trigger a repaint.
+			WinRect rc;
+			GetClientRect(parent_, &rc);
+			WinRect statusRc = { 0, rc.bottom - 30, rc.right, rc.bottom };
+			InvalidateRect(parent_, &statusRc, false);
 		}
 	}
 }

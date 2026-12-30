@@ -18,6 +18,8 @@ struct MvPanelState
 	WinHwnd titleBar = nullptr;
 	WinHwnd statusBarL = nullptr;
 	WinHwnd statusBarR = nullptr;
+	tString statusL;
+	tString statusR;
 	tString path;
 	bool collapsed = false;
 	bool readOnly = true;
@@ -75,6 +77,8 @@ public:
 	void RefreshStrips();
 	// Repaint every strip (e.g. after a panel scrolls, so thumbs stay in sync).
 	void InvalidateStrips();
+	// Paint the title and status bars (called from parent WM_PAINT).
+	void PaintBars(HDC hdc);
 	tString TitleText() const;
 	MvPanelState const& Panel(MvPanel p) const;
 	MvPanelState* State(MvPanel p);
