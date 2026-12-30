@@ -631,7 +631,7 @@ void MergeView::PaintBars(HDC hdc)
 	wFont.ResizeTo(n);
 	if (n > 0) fontName_.GetUTF16(wFont.GetElements());
 	LOGFONTW lf {};
-	lf.lfHeight = -15;
+	lf.lfHeight = -18;
 	lf.lfWeight = FW_NORMAL;
 	lf.lfCharSet = DEFAULT_CHARSET;
 	if (n > 0)
@@ -684,7 +684,7 @@ void MergeView::PaintBars(HDC hdc)
 		tArray<char16_t> wName;
 		wName.ResizeTo(nWide);
 		if (nWide > 0) baseName.GetUTF16(wName.GetElements());
-		WinRect textRc = { x + 4, 0, x + w - 4, titleH };
+		WinRect textRc = { x + 4, 5, x + w - 4, titleH };
 		DrawTextW(hdc, reinterpret_cast<LPCWSTR>(wName.GetElements()), -1, &textRc, DT_VCENTER | DT_CENTER | DT_SINGLELINE | DT_NOPREFIX);
 
 		// Status bar background + left text.
@@ -695,7 +695,7 @@ void MergeView::PaintBars(HDC hdc)
 		wL.ResizeTo(nL);
 		if (nL > 0) P->statusL.GetUTF16(wL.GetElements());
 		int half = w / 2;
-		WinRect leftRc = { x + 4, H - statusH, x + half, H };
+		WinRect leftRc = { x + 4, H - statusH + 5, x + half, H };
 		DrawTextW(hdc, reinterpret_cast<LPCWSTR>(wL.GetElements()), -1, &leftRc, DT_VCENTER | DT_LEFT | DT_SINGLELINE | DT_NOPREFIX);
 
 		// Status bar right text.
@@ -703,7 +703,7 @@ void MergeView::PaintBars(HDC hdc)
 		tArray<char16_t> wR;
 		wR.ResizeTo(nR);
 		if (nR > 0) P->statusR.GetUTF16(wR.GetElements());
-		WinRect rightRc = { x + half, H - statusH, x + w - 4, H };
+		WinRect rightRc = { x + half, H - statusH + 5, x + w - 4, H };
 		DrawTextW(hdc, reinterpret_cast<LPCWSTR>(wR.GetElements()), -1, &rightRc, DT_VCENTER | DT_RIGHT | DT_SINGLELINE | DT_NOPREFIX);
 
 		x += w;
