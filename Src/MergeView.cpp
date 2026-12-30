@@ -87,13 +87,23 @@ void MergeView::BuildPanels()
 			parent_,
 			reinterpret_cast<HMENU>(static_cast<WinIntPtr>(0xB000+panelIdx)),
 			reinterpret_cast<HINSTANCE>(GetWindowLongPtrW(parent_, GWLP_HINSTANCE)), nullptr);
-		P->statusBar = CreateWindowExW(0,
+		SendMessageW(P->titleBar, 0x1705, 0, MAKELPARAM(0, 8));
+		P->statusBarL = CreateWindowExW(0,
 			reinterpret_cast<LPCWSTR>(L"STATIC"),
 			reinterpret_cast<LPCWSTR>(L"Ln 1, Col 1"),
-			WS_CHILD|WS_VISIBLE|SS_LEFT, 0,0,100,20,
+			WS_CHILD|WS_VISIBLE|SS_LEFT, 0,0,100,30,
 			parent_,
 			reinterpret_cast<HMENU>(static_cast<WinIntPtr>(0xB100+panelIdx)),
 			reinterpret_cast<HINSTANCE>(GetWindowLongPtrW(parent_, GWLP_HINSTANCE)), nullptr);
+		SendMessageW(P->statusBarL, 0x1705, 0, MAKELPARAM(0, 9));
+		P->statusBarR = CreateWindowExW(0,
+			reinterpret_cast<LPCWSTR>(L"STATIC"),
+			reinterpret_cast<LPCWSTR>(L"UTF-8  LF"),
+			WS_CHILD|WS_VISIBLE|SS_RIGHT, 0,0,100,30,
+			parent_,
+			reinterpret_cast<HMENU>(static_cast<WinIntPtr>(0xB200+panelIdx)),
+			reinterpret_cast<HINSTANCE>(GetWindowLongPtrW(parent_, GWLP_HINSTANCE)), nullptr);
+		SendMessageW(P->statusBarR, 0x1705, 0, MAKELPARAM(0, 9));
 		Editor::SetText(P->hwnd, text);
 		Editor::SetReadOnly(P->hwnd, readOnly);
 		// The native vertical scrollbar is replaced by our own owner-drawn strip
@@ -131,7 +141,9 @@ void MergeView::BuildPanels()
 				else if (t[i] == '\n') hasLF = true;
 				if (hasCRLF && hasLF && hasCR) break;
 			}
-			if (hasCRLF) P->lineEnding = 1;
+			int count = (hasCRLF ? 1 : 0) + (hasLF ? 1 : 0) + (hasCR ? 1 : 0);
+			if (count > 1) P->lineEnding = 3; // MIX
+			else if (hasCRLF) P->lineEnding = 1;
 			else if (hasCR) P->lineEnding = 2;
 			else P->lineEnding = 0; // LF (default)
 		}
@@ -411,8 +423,10 @@ void MergeView::OnSize()
 		MvPanelState* P = State(panels[i]);
 		if (h) SetWindowPos(h, nullptr, x, titleH, editorW, editorH, SWP_NOZORDER);
 		if (P->titleBar) SetWindowPos(P->titleBar, nullptr, x, 0, w, titleH, SWP_NOZORDER);
-		if (P->statusBar) SetWindowPos(P->statusBar, nullptr, x, H - statusH, w, statusH, SWP_NOZORDER);
-		if (sb) SetWindowPos(sb, nullptr, x + w - stripW, 0, stripW, H, SWP_NOZORDER);
+		int sbHalf = w / 2;
+		if (P->statusBarL) SetWindowPos(P->statusBarL, nullptr, x, H - statusH, sbHalf, statusH, SWP_NOZORDER);
+		if (P->statusBarR) SetWindowPos(P->statusBarR, nullptr, x + sbHalf, H - statusH, w - sbHalf, statusH, SWP_NOZORDER);
+		if (sb) SetWindowPos(sb, nullptr, x + w - stripW, titleH, stripW, H - titleH - statusH, SWP_NOZORDER);
 		x += w;
 	}
 
@@ -695,16 +709,18 @@ void MergeView::OnNotify(WinHwnd from, int code)
 		else if (from == common_.hwnd) SP = &common_;
 		else if (from == local_.hwnd) SP = &local_;
 		else if (from == result_.hwnd) SP = &result_;
-		if (SP && SP->statusBar)
+		if (SP && SP->statusBarL)
 		{
 			int caretPos = int(Editor::Send(from, M::GetCurrentPos));
 			int line = int(Editor::Send(from, M::LineFromPosition, caretPos)) + 1;
 			int col = int(Editor::Send(from, M::GetColumn, caretPos)) + 1;
 			const wchar_t* encStr = (SP->encoding == 2) ? L"UTF-32" : (SP->encoding == 1) ? L"UTF-16" : L"UTF-8";
-			const wchar_t* eolStr = (SP->lineEnding == 2) ? L"CR" : (SP->lineEnding == 1) ? L"CRLF" : L"LF";
-			wchar_t wbuf[128];
-			swprintf_s(wbuf, L"Ln %d, Col %d  |  %s  %s", line, col, encStr, eolStr);
-			SetWindowTextW(SP->statusBar, wbuf);
+			const wchar_t* eolStr = (SP->lineEnding == 3) ? L"MIX" : (SP->lineEnding == 2) ? L"CR" : (SP->lineEnding == 1) ? L"CRLF" : L"LF";
+			wchar_t buf[64];
+			swprintf_s(buf, L"Ln %d, Col %d", line, col);
+			SetWindowTextW(SP->statusBarL, buf);
+			swprintf_s(buf, L"%s  %s", encStr, eolStr);
+			if (SP->statusBarR) SetWindowTextW(SP->statusBarR, buf);
 		}
 	}
 }
