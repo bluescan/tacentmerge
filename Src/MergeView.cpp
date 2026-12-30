@@ -392,8 +392,8 @@ void MergeView::OnSize()
 		WinHwnd sb = SbFor(panels[i]);
 		int editorW = w - stripW;
 		if (editorW < 20) editorW = 20;
-		int titleH = 28;
-		int statusH = 30;
+		int titleH = 34;
+		int statusH = 34;
 		int editorH = H - titleH - statusH;
 		if (editorH < 20) editorH = 20;
 		MvPanelState* P = State(panels[i]);
@@ -622,8 +622,8 @@ void MergeView::PaintBars(HDC hdc)
 	bool dark = (themeMode_ == Theme::Dark);
 	COLORREF barBg = dark ? RGB(45, 45, 48) : RGB(240, 240, 240);
 	COLORREF fg = dark ? RGB(220, 220, 220) : RGB(30, 30, 30);
-	int titleH = 28;
-	int statusH = 30;
+	int titleH = 34;
+	int statusH = 34;
 
 	// Create the font for bar text.
 	tArray<char16_t> wFont;
@@ -631,7 +631,7 @@ void MergeView::PaintBars(HDC hdc)
 	wFont.ResizeTo(n);
 	if (n > 0) fontName_.GetUTF16(wFont.GetElements());
 	LOGFONTW lf {};
-	lf.lfHeight = -12;
+	lf.lfHeight = -15;
 	lf.lfWeight = FW_NORMAL;
 	lf.lfCharSet = DEFAULT_CHARSET;
 	if (n > 0)
@@ -799,7 +799,7 @@ void MergeView::OnNotify(WinHwnd from, int code)
 			// Invalidate the status bar area to trigger a repaint.
 			WinRect rc;
 			GetClientRect(parent_, &rc);
-			WinRect statusRc = { 0, rc.bottom - 30, rc.right, rc.bottom };
+			WinRect statusRc = { 0, rc.bottom - 34, rc.right, rc.bottom };
 			InvalidateRect(parent_, &statusRc, false);
 		}
 	}
