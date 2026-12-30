@@ -61,7 +61,7 @@ namespace Theme
 	int LexerForFile(tString const& fileName);
 
 	// Apply the chosen colour table, font and size to an editor window.
-	void ApplyTheme(WinHwnd h, tString const& fontName, Mode mode, int fontSize = 11);
+	void ApplyTheme(WinHwnd h, tString const& fontName, Mode mode, int fontSize = 9);
 
 	// Make the OS title bar (non-client area) dark or light. No-op off-Windows.
 	void ApplyTitleBar(WinHwnd h, bool dark);

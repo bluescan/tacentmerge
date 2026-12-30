@@ -75,10 +75,15 @@ void MergeView::BuildPanels()
 		ApplyThemeTo(P->hwnd, path);
 		// Create the per-panel title bar (shows file name) and status bar (line, col, encoding).
 		int panelIdx = (int)(P - &remote_);
+		tString baseName = tSystem::tGetFileBaseName(path);
+		int nWide = baseName.GetUTF16(nullptr);
+		tArray<char16_t> wName;
+		wName.ResizeTo(nWide);
+		if (nWide > 0) baseName.GetUTF16(wName.GetElements());
 		P->titleBar = CreateWindowExW(0,
 			reinterpret_cast<LPCWSTR>(L"STATIC"),
-			reinterpret_cast<LPCWSTR>(tSystem::tGetFileBaseName(path).Chz()),
-			WS_CHILD|WS_VISIBLE|SS_CENTER, 0,0,100,24,
+			reinterpret_cast<LPCWSTR>(wName.GetElements()),
+			WS_CHILD|WS_VISIBLE|SS_CENTER, 0,0,100,28,
 			parent_,
 			reinterpret_cast<HMENU>(static_cast<WinIntPtr>(0xB000+panelIdx)),
 			reinterpret_cast<HINSTANCE>(GetWindowLongPtrW(parent_, GWLP_HINSTANCE)), nullptr);
@@ -367,8 +372,8 @@ void MergeView::OnSize()
 		WinHwnd sb = SbFor(panels[i]);
 		int editorW = w - stripW;
 		if (editorW < 20) editorW = 20;
-		int titleH = 24;
-		int statusH = 20;
+		int titleH = 28;
+		int statusH = 24;
 		int editorH = H - titleH - statusH;
 		if (editorH < 20) editorH = 20;
 		MvPanelState* P = State(panels[i]);
@@ -662,7 +667,7 @@ void MergeView::OnNotify(WinHwnd from, int code)
 		{
 			int caretPos = int(Editor::Send(from, M::GetCurrentPos));
 			int line = int(Editor::Send(from, M::LineFromPosition, caretPos)) + 1;
-			int col = int(Editor::Send(from, M::GetColumn)) + 1;
+			int col = int(Editor::Send(from, M::GetColumn, caretPos)) + 1;
 			wchar_t wbuf[64];
 			swprintf_s(wbuf, L"Ln %d, Col %d", line, col);
 			SetWindowTextW(SP->statusBar, wbuf);
