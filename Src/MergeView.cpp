@@ -103,6 +103,38 @@ void MergeView::BuildPanels()
 		Editor::Send(P->hwnd, M::SetHScrollBar, 0);
 		P->sb = ScrollbarStrip::Create(parent_, P->hwnd, themeMode_);
 		Editor::Send(P->hwnd, M::SetCurrentPos, 0);
+		// Detect file encoding (BOM) and line ending.
+		{
+			tArray<uint8> head;
+			if (tSystem::tLoadFileHead(path, 4, head) && head.GetNumElements() >= 2)
+			{
+				if (head.GetNumElements() >= 4 && head[0] == 0xFF && head[1] == 0xFE && head[2] == 0x00 && head[3] == 0x00)
+					P->encoding = 2; // UTF-32LE
+				else if (head.GetNumElements() >= 3 && head[0] == 0xEF && head[1] == 0xBB && head[2] == 0xBF)
+					P->encoding = 0; // UTF-8 BOM
+				else if (head[0] == 0xFF && head[1] == 0xFE)
+					P->encoding = 1; // UTF-16LE
+				else if (head[0] == 0xFE && head[1] == 0xFF)
+					P->encoding = 1; // UTF-16BE
+			}
+			// Detect line ending from the text content.
+			const char* t = text.Chz();
+			int len = text.Length();
+			bool hasCRLF = false, hasLF = false, hasCR = false;
+			for (int i = 0; i < len - 1; i++)
+			{
+				if (t[i] == '\r')
+				{
+					if (t[i+1] == '\n') hasCRLF = true;
+					else hasCR = true;
+				}
+				else if (t[i] == '\n') hasLF = true;
+				if (hasCRLF && hasLF && hasCR) break;
+			}
+			if (hasCRLF) P->lineEnding = 1;
+			else if (hasCR) P->lineEnding = 2;
+			else P->lineEnding = 0; // LF (default)
+		}
 	};
 
 	if (mode_ == 1)
@@ -373,7 +405,7 @@ void MergeView::OnSize()
 		int editorW = w - stripW;
 		if (editorW < 20) editorW = 20;
 		int titleH = 28;
-		int statusH = 24;
+		int statusH = 30;
 		int editorH = H - titleH - statusH;
 		if (editorH < 20) editorH = 20;
 		MvPanelState* P = State(panels[i]);
@@ -668,8 +700,10 @@ void MergeView::OnNotify(WinHwnd from, int code)
 			int caretPos = int(Editor::Send(from, M::GetCurrentPos));
 			int line = int(Editor::Send(from, M::LineFromPosition, caretPos)) + 1;
 			int col = int(Editor::Send(from, M::GetColumn, caretPos)) + 1;
-			wchar_t wbuf[64];
-			swprintf_s(wbuf, L"Ln %d, Col %d", line, col);
+			const wchar_t* encStr = (SP->encoding == 2) ? L"UTF-32" : (SP->encoding == 1) ? L"UTF-16" : L"UTF-8";
+			const wchar_t* eolStr = (SP->lineEnding == 2) ? L"CR" : (SP->lineEnding == 1) ? L"CRLF" : L"LF";
+			wchar_t wbuf[128];
+			swprintf_s(wbuf, L"Ln %d, Col %d  |  %s  %s", line, col, encStr, eolStr);
 			SetWindowTextW(SP->statusBar, wbuf);
 		}
 	}

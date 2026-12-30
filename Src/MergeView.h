@@ -20,6 +20,9 @@ struct MvPanelState
 	tString path;
 	bool collapsed = false;
 	bool readOnly = true;
+	// Detected file properties.
+	int encoding = 0;    // 0=UTF-8, 1=UTF-16, 2=UTF-32
+	int lineEnding = 0;  // 0=LF, 1=CRLF, 2=CR
 	// Map of source line -> display line while collapsed; -1 for placeholder rows.
 	// Identity while expanded (left empty).
 	tArray<int> srcToDisp;
