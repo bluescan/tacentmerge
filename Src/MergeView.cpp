@@ -87,7 +87,7 @@ void MergeView::BuildPanels()
 			parent_,
 			reinterpret_cast<HMENU>(static_cast<WinIntPtr>(0xB000+panelIdx)),
 			reinterpret_cast<HINSTANCE>(GetWindowLongPtrW(parent_, GWLP_HINSTANCE)), nullptr);
-		SendMessageW(P->titleBar, 0x1705, 0, MAKELPARAM(0, 8));
+		SendMessageW(P->titleBar, 0x1705, 0, 8);
 		P->statusBarL = CreateWindowExW(0,
 			reinterpret_cast<LPCWSTR>(L"STATIC"),
 			reinterpret_cast<LPCWSTR>(L"Ln 1, Col 1"),
@@ -95,7 +95,7 @@ void MergeView::BuildPanels()
 			parent_,
 			reinterpret_cast<HMENU>(static_cast<WinIntPtr>(0xB100+panelIdx)),
 			reinterpret_cast<HINSTANCE>(GetWindowLongPtrW(parent_, GWLP_HINSTANCE)), nullptr);
-		SendMessageW(P->statusBarL, 0x1705, 0, MAKELPARAM(0, 9));
+		SendMessageW(P->statusBarL, 0x1705, 0, 9);
 		P->statusBarR = CreateWindowExW(0,
 			reinterpret_cast<LPCWSTR>(L"STATIC"),
 			reinterpret_cast<LPCWSTR>(L"UTF-8  LF"),
@@ -103,7 +103,7 @@ void MergeView::BuildPanels()
 			parent_,
 			reinterpret_cast<HMENU>(static_cast<WinIntPtr>(0xB200+panelIdx)),
 			reinterpret_cast<HINSTANCE>(GetWindowLongPtrW(parent_, GWLP_HINSTANCE)), nullptr);
-		SendMessageW(P->statusBarR, 0x1705, 0, MAKELPARAM(0, 9));
+		SendMessageW(P->statusBarR, 0x1705, 0, 9);
 		Editor::SetText(P->hwnd, text);
 		Editor::SetReadOnly(P->hwnd, readOnly);
 		// The native vertical scrollbar is replaced by our own owner-drawn strip
