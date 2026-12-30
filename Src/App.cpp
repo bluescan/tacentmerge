@@ -257,6 +257,7 @@ bool App::Launch(AppConfig const& cfg)
 	SetWindowTextW(hwnd_, L"TacentMerge");
 	view_->OnSize();
 	if (view_) view_->RefreshStrips();
+	if (view_) view_->RefreshChangeMaps();
 	RefreshUi();
 
 	ShowWindow(hwnd_, SW_SHOW);

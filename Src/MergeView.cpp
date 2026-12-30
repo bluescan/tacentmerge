@@ -1,6 +1,7 @@
 #include "MergeView.h"
 #include "Editor.h"
 #include "ScrollbarStrip.h"
+#include "ChangeMapStrip.h"
 #include "Theme.h"
 #include "Merge.h"
 #include <windows.h>
@@ -45,11 +46,16 @@ MergeView::MergeView(WinHwnd parent, tString const& fontName, Theme::Mode theme,
 
 	BuildPanels();
 	RebuildDiff();
+	RefreshChangeMaps();
 }
 
 
 MergeView::~MergeView()
 {
+	if (remote_.cm) DestroyWindow(remote_.cm);
+	if (common_.cm) DestroyWindow(common_.cm);
+	if (local_.cm) DestroyWindow(local_.cm);
+	if (result_.cm) DestroyWindow(result_.cm);
 	if (remote_.sb) DestroyWindow(remote_.sb);
 	if (common_.sb) DestroyWindow(common_.sb);
 	if (local_.sb) DestroyWindow(local_.sb);
@@ -159,6 +165,22 @@ void MergeView::BuildPanels()
 			result_.readOnly = false;
 		}
 	}
+
+	// Create change-map strips between adjacent panels (2-way: 1 strip; 3-way: 2 strips).
+	if (mode_ >= 2)
+	{
+		// First gap: between left panel (remote) and middle/right panel.
+		remote_.cm = ChangeMapStrip::Create(parent_, themeMode_);
+		// Second gap (3-way only): between middle and right (local).
+		if (mode_ == 3)
+		{
+			// The change map for the middle->local gap is owned by the middle panel.
+			if (resultPanel_ && showingBase_)
+				common_.cm = ChangeMapStrip::Create(parent_, themeMode_);
+			else
+				result_.cm = ChangeMapStrip::Create(parent_, themeMode_);
+		}
+	}
 }
 
 
@@ -189,6 +211,9 @@ void MergeView::SetTheme(Theme::Mode theme)
 	if (common_.sb) ScrollbarStrip::SetTheme(common_.sb, theme);
 	if (local_.sb)  ScrollbarStrip::SetTheme(local_.sb, theme);
 	if (result_.sb) ScrollbarStrip::SetTheme(result_.sb, theme);
+	if (remote_.cm) ChangeMapStrip::SetTheme(remote_.cm, theme);
+	if (common_.cm) ChangeMapStrip::SetTheme(common_.cm, theme);
+	if (result_.cm) ChangeMapStrip::SetTheme(result_.cm, theme);
 	if (parent_) InvalidateRect(parent_, nullptr, false);
 }
 
@@ -382,12 +407,19 @@ void MergeView::OnSize()
 	
 
 	int stripW = ScrollbarStrip::Width();
-	int cellW = W / nPanels;
+	int cmW = (mode_ >= 2) ? ChangeMapStrip::Width() : 0;
+	int nGaps = (mode_ >= 3) ? 2 : (mode_ == 2 ? 1 : 0);
+	int cellW = (W - nGaps * cmW) / nPanels;
 	if (cellW < 60) cellW = 60;
 	int x = 0;
 	for (int i = 0; i < nPanels; i++)
 	{
-		int w = (i == nPanels - 1) ? (W - x) : cellW; // last panel absorbs rounding
+		int w = (i == nPanels - 1) ? (W - x - (nPanels - 1 - i) * cmW * 0) : cellW;
+		// Recalculate: last panel gets remaining width minus any trailing gaps (none)
+		if (i == nPanels - 1)
+			w = W - x - (nPanels - 1 - i) * cmW;
+		else
+			w = cellW;
 		WinHwnd h = HwndFor(panels[i]);
 		WinHwnd sb = SbFor(panels[i]);
 		int editorW = w - stripW;
@@ -404,6 +436,18 @@ void MergeView::OnSize()
 		if (P->statusBarR) SetWindowPos(P->statusBarR, nullptr, x + sbHalf, H - statusH, w - sbHalf, statusH, SWP_NOZORDER);
 		if (sb) SetWindowPos(sb, nullptr, x + w - stripW, titleH, stripW, H - titleH - statusH, SWP_NOZORDER);
 		x += w;
+
+		// Place the change-map strip after this panel (before the next).
+		if (i < nPanels - 1 && P->cm)
+		{
+			SetWindowPos(P->cm, nullptr, x, titleH, cmW, H - titleH - statusH, SWP_NOZORDER);
+			ShowWindow(P->cm, SW_SHOWNOACTIVATE);
+		}
+		else if (P->cm)
+		{
+			ShowWindow(P->cm, SW_HIDE);
+		}
+		x += (i < nPanels - 1) ? cmW : 0;
 	}
 
 	// Show the panels (and their strips) in this layout, hide the rest (the
@@ -463,6 +507,7 @@ void MergeView::ExpandPanelCore(MvPanel p)
 	OnSize();
 	InvalidateRect(parent_, nullptr, false);
 	RefreshStrips();
+	RefreshChangeMaps();
 }
 
 
@@ -548,6 +593,7 @@ void MergeView::CollapsePanel(MvPanel p)
 	OnSize();
 	InvalidateRect(parent_, nullptr, false);
 	RefreshStrips();
+	RefreshChangeMaps();
 }
 
 
@@ -609,6 +655,80 @@ void MergeView::InvalidateStrips()
 	if (common_.sb) ScrollbarStrip::Invalidate(common_.sb);
 	if (local_.sb)  ScrollbarStrip::Invalidate(local_.sb);
 	if (result_.sb) ScrollbarStrip::Invalidate(result_.sb);
+}
+
+
+void MergeView::RefreshChangeMaps()
+{
+	if (mode_ < 2) return;
+	if (rows_.GetNumElements() == 0) return;
+
+	// Total line counts on each side.
+	tArray<tString> linesA = Diff::SplitLines(textRemote_);
+	tArray<tString> linesB = Diff::SplitLines(textLocal_);
+	int totalA = linesA.GetNumElements();
+	int totalB = linesB.GetNumElements();
+	if (totalA < 1) totalA = 1;
+	if (totalB < 1) totalB = 1;
+
+	// Build segments for the first gap (remote vs middle/local).
+	tArray<ChangeMapStrip::Seg> segs;
+	for (int i = 0; i < rows_.GetNumElements(); i++)
+	{
+		Row const& r = rows_[i];
+		ChangeMapStrip::Seg s;
+		if (r.common())
+		{
+			// Common: thin line connecting both sides.
+			if (r.aCount > 0) s.leftFrac = (float)((r.aStart + r.aCount / 2) / (double)totalA);
+			else s.leftFrac = -1;
+			if (r.bCount > 0) s.rightFrac = (float)((r.bStart + r.bCount / 2) / (double)totalB);
+			else s.rightFrac = -1;
+			s.type = 0;
+			segs.Append(s);
+		}
+		else if (r.side == Side::A)
+		{
+			// A-only: check if next row is B (modification).
+			if (i + 1 < rows_.GetNumElements() && rows_[i + 1].side == Side::B)
+			{
+				// Modification: fill between.
+				Row const& next = rows_[i + 1];
+				s.leftFrac = (float)((r.aStart + r.aCount / 2) / (double)totalA);
+				s.rightFrac = (float)((next.bStart + next.bCount / 2) / (double)totalB);
+				s.type = 3;
+				segs.Append(s);
+				i++; // skip the B row
+			}
+			else
+			{
+				s.leftFrac = (float)((r.aStart + r.aCount / 2) / (double)totalA);
+				s.rightFrac = -1;
+				s.type = 1;
+				segs.Append(s);
+			}
+		}
+		else // Side::B
+		{
+			s.leftFrac = -1;
+			s.rightFrac = (float)((r.bStart + r.bCount / 2) / (double)totalB);
+			s.type = 2;
+			segs.Append(s);
+		}
+	}
+
+	if (remote_.cm)
+		ChangeMapStrip::SetSegments(remote_.cm, segs.GetElements(), segs.GetNumElements());
+
+	// For 3-way: the second gap shows middle (common) vs local.
+	// For now, use the same segments (refine later for true 3-way mapping).
+	if (mode_ == 3)
+	{
+		if (common_.cm)
+			ChangeMapStrip::SetSegments(common_.cm, segs.GetElements(), segs.GetNumElements());
+		else if (result_.cm)
+			ChangeMapStrip::SetSegments(result_.cm, segs.GetElements(), segs.GetNumElements());
+	}
 }
 
 

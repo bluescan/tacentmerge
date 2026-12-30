@@ -15,6 +15,7 @@ struct MvPanelState
 {
 	WinHwnd hwnd = nullptr;
 	WinHwnd sb = nullptr;         // owner-drawn scrollbar strip (sibling of hwnd)
+	WinHwnd cm = nullptr;         // change-map strip (between this panel and the next)
 	WinHwnd titleBar = nullptr;
 	WinHwnd statusBarL = nullptr;
 	WinHwnd statusBarR = nullptr;
@@ -77,6 +78,8 @@ public:
 	void RefreshStrips();
 	// Repaint every strip (e.g. after a panel scrolls, so thumbs stay in sync).
 	void InvalidateStrips();
+	// Populate the change-map strips between panels from the diff rows.
+	void RefreshChangeMaps();
 	// Paint the title and status bars (called from parent WM_PAINT).
 	void PaintBars(HDC hdc);
 	tString TitleText() const;

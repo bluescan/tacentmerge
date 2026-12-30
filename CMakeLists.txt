@@ -58,6 +58,8 @@ add_executable(
 	${PROJECT_NAME}
 	Src/App.cpp
 	Src/App.h
+	Src/ChangeMapStrip.cpp
+	Src/ChangeMapStrip.h
 	Src/Diff.cpp
 	Src/Diff.h
 	Src/Editor.cpp
