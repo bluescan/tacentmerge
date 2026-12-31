@@ -1,4 +1,4 @@
-#include "MergeView.h"
+﻿#include "MergeView.h"
 #include "Editor.h"
 #include "ScrollbarStrip.h"
 #include "ChangeMapStrip.h"
@@ -73,7 +73,7 @@ MergeView::~MergeView()
 
 void MergeView::BuildPanels()
 {
-	auto CreatePanel = [this](MvPanelState* P, tString const& path, tString const& text, bool readOnly)
+	auto CreatePanel = [this](MvPanelState* P, tString const& path, tString const& text, bool readOnly, bool makeSb = true)
 	{
 		P->path = path;
 		P->hwnd = Editor::Create(parent_);
@@ -93,7 +93,8 @@ void MergeView::BuildPanels()
 		// Scintilla, and the strip handles drag/track-click scrolling.
 		Editor::SetVerticalScrollbarVisible(P->hwnd, false);
 		Editor::Send(P->hwnd, M::SetHScrollBar, 0);
-		P->sb = ScrollbarStrip::Create(parent_, P->hwnd, themeMode_);
+		if (makeSb)
+			P->sb = ScrollbarStrip::Create(parent_, P->hwnd, themeMode_);
 		Editor::Send(P->hwnd, M::SetCurrentPos, 0);
 		// Detect file encoding (BOM) and line ending.
 		{
@@ -153,15 +154,16 @@ void MergeView::BuildPanels()
 		CreatePanel(&local_, local_.path, textLocal_, true);
 		if (resultPanel_)
 		{
-			CreatePanel(&common_, common_.path, textCommon_, true);
-			CreatePanel(&result_, local_.path, textCommon_, false);
+			// Middle panels: no scrollbar strip (the two outer panels have them).
+			CreatePanel(&common_, common_.path, textCommon_, true, /*makeSb=*/false);
+			CreatePanel(&result_, local_.path, textCommon_, false, /*makeSb=*/false);
 			result_.readOnly = false;
 			showingBase_ = true;
 		}
 		else
 		{
 			// The middle IS the merge result; it starts out equal to the common base.
-			CreatePanel(&result_, local_.path, textCommon_, false);
+			CreatePanel(&result_, local_.path, textCommon_, false, /*makeSb=*/false);
 			result_.readOnly = false;
 		}
 	}
@@ -422,7 +424,7 @@ void MergeView::OnSize()
 			w = cellW;
 		WinHwnd h = HwndFor(panels[i]);
 		WinHwnd sb = SbFor(panels[i]);
-		int editorW = w - stripW;
+		int editorW = w - (sb ? stripW : 0);
 		if (editorW < 20) editorW = 20;
 		int titleH = 34;
 		int statusH = 34;
@@ -663,13 +665,34 @@ void MergeView::RefreshChangeMaps()
 	if (mode_ < 2) return;
 	if (rows_.GetNumElements() == 0) return;
 
-	// Total line counts on each side.
+	// Determine the visible line range from the first active panel.
+	WinHwnd refPanel = remote_.hwnd ? remote_.hwnd : local_.hwnd;
+	if (!refPanel) return;
+	int visFirst = Editor::FirstVisibleLine(refPanel);
+	if (visFirst < 0) visFirst = 0;
+	int lineH = int(Editor::Send(refPanel, M::TextHeight, 0));
+	if (lineH < 1) lineH = 14;
+	WinRect rcRef;
+	GetClientRect(refPanel, &rcRef);
+	int visCount = (rcRef.bottom - rcRef.top) / lineH;
+	if (visCount < 1) visCount = 1;
+	int visLast = visFirst + visCount; // exclusive
+
+	// Total line counts on each side (kept for potential 3-way mapping later).
 	tArray<tString> linesA = Diff::SplitLines(textRemote_);
 	tArray<tString> linesB = Diff::SplitLines(textLocal_);
 	int totalA = linesA.GetNumElements();
 	int totalB = linesB.GetNumElements();
 	if (totalA < 1) totalA = 1;
 	if (totalB < 1) totalB = 1;
+
+	// Helper: map a source line to a fraction in [0,1] relative to the visible window.
+	// If the line is outside the visible window, return -1 (excluded).
+	auto fracIn = [&](int srcLine) -> float
+	{
+		if (srcLine < visFirst || srcLine >= visLast) return -1;
+		return (float)((srcLine - visFirst + 0.5) / (double)visCount);
+	};
 
 	// Build segments for the first gap (remote vs middle/local).
 	tArray<ChangeMapStrip::Seg> segs;
@@ -679,11 +702,12 @@ void MergeView::RefreshChangeMaps()
 		ChangeMapStrip::Seg s;
 		if (r.common())
 		{
-			// Common: thin line connecting both sides.
-			if (r.aCount > 0) s.leftFrac = (float)((r.aStart + r.aCount / 2) / (double)totalA);
-			else s.leftFrac = -1;
-			if (r.bCount > 0) s.rightFrac = (float)((r.bStart + r.bCount / 2) / (double)totalB);
-			else s.rightFrac = -1;
+			// Common: skip if entirely outside visible range.
+			int midA = (r.aCount > 0) ? (r.aStart + r.aCount / 2) : -1;
+			int midB = (r.bCount > 0) ? (r.bStart + r.bCount / 2) : -1;
+			s.leftFrac = (midA >= 0) ? fracIn(midA) : -1;
+			s.rightFrac = (midB >= 0) ? fracIn(midB) : -1;
+			if (s.leftFrac < 0 && s.rightFrac < 0) continue;
 			s.type = 0;
 			segs.Append(s);
 		}
@@ -694,15 +718,20 @@ void MergeView::RefreshChangeMaps()
 			{
 				// Modification: fill between.
 				Row const& next = rows_[i + 1];
-				s.leftFrac = (float)((r.aStart + r.aCount / 2) / (double)totalA);
-				s.rightFrac = (float)((next.bStart + next.bCount / 2) / (double)totalB);
+				int midA = r.aStart + r.aCount / 2;
+				int midB = next.bStart + next.bCount / 2;
+				s.leftFrac = fracIn(midA);
+				s.rightFrac = fracIn(midB);
+				i++; // skip the B row
+				if (s.leftFrac < 0 && s.rightFrac < 0) continue;
 				s.type = 3;
 				segs.Append(s);
-				i++; // skip the B row
 			}
 			else
 			{
-				s.leftFrac = (float)((r.aStart + r.aCount / 2) / (double)totalA);
+				int midA = r.aStart + r.aCount / 2;
+				s.leftFrac = fracIn(midA);
+				if (s.leftFrac < 0) continue;
 				s.rightFrac = -1;
 				s.type = 1;
 				segs.Append(s);
@@ -710,8 +739,10 @@ void MergeView::RefreshChangeMaps()
 		}
 		else // Side::B
 		{
+			int midB = r.bStart + r.bCount / 2;
 			s.leftFrac = -1;
-			s.rightFrac = (float)((r.bStart + r.bCount / 2) / (double)totalB);
+			s.rightFrac = fracIn(midB);
+			if (s.rightFrac < 0) continue;
 			s.type = 2;
 			segs.Append(s);
 		}
@@ -837,33 +868,50 @@ void MergeView::PaintBars(HDC hdc)
 
 void MergeView::SyncScrolls(MvPanel from)
 {
-	MvPanelState const& P = (from == MvPanel::Remote) ? remote_ : local_;
-	MvPanelState const& O = (from == MvPanel::Remote) ? local_ : remote_;
-	if (!O.hwnd) return;
+	// Determine the source line that is first visible in the `from` panel,
+	// then scroll every OTHER panel to that same source line.
+	int src = FirstVisibleSourceLine(from == MvPanel::Remote ? remote_ :
+		(from == MvPanel::Common ? common_ :
+		(from == MvPanel::Result ? result_ : local_)));
 
-	int src = FirstVisibleSourceLine(P);
-	int target = 0;
-	if (O.srcToDisp.GetNumElements() == 0)
+	auto syncOne = [&](MvPanelState const& O)
 	{
-		target = src;
+		if (!O.hwnd) return;
+		int target = src;
+		if (O.srcToDisp.GetNumElements() > 0)
+		{
+			bool found = false;
+			for (int s = 0; s < O.srcToDisp.GetNumElements(); s++)
+			{
+				if (s < src) continue;
+				if (O.srcToDisp[s] >= 0) { target = O.srcToDisp[s]; found = true; break; }
+				if (O.dispToSrc.GetNumElements() > 0) target = O.dispToSrc[s];
+			}
+			if (!found && O.dispToSrc.GetNumElements() > 0)
+				target = O.dispToSrc[O.dispToSrc.GetNumElements() - 1];
+		}
+		scrolling_ = true;
+		Editor::SetVerticalScroll(O.hwnd, target);
+		scrolling_ = false;
+	};
+
+	if (from == MvPanel::Remote)
+	{
+		syncOne(local_);
+		if (common_.hwnd) syncOne(common_);
+		if (result_.hwnd && !(resultPanel_ && showingBase_)) syncOne(result_);
+	}
+	else if (from == MvPanel::Local)
+	{
+		syncOne(remote_);
+		if (common_.hwnd) syncOne(common_);
+		if (result_.hwnd && !(resultPanel_ && showingBase_)) syncOne(result_);
 	}
 	else
 	{
-		target = 0;
-		bool found = false;
-		for (int s = 0; s < O.srcToDisp.GetNumElements(); s++)
-		{
-			if (s < src) continue;
-			if (O.srcToDisp[s] >= 0) { target = O.srcToDisp[s]; found = true; break; }
-			if (O.dispToSrc.GetNumElements() > 0) target = O.dispToSrc[s];
-		}
-		if (!found && O.dispToSrc.GetNumElements() > 0)
-			target = O.dispToSrc[O.dispToSrc.GetNumElements() - 1];
+		syncOne(remote_);
+		syncOne(local_);
 	}
-
-	scrolling_ = true;
-	Editor::SetVerticalScroll(O.hwnd, target);
-	scrolling_ = false;
 }
 
 
@@ -871,44 +919,48 @@ void MergeView::OnNotify(WinHwnd from, int code)
 {
 	if (code == SCN_UPDATEUI)
 	{
-		bool isRemote = (from == remote_.hwnd);
-		bool isLocal = (from == local_.hwnd);
-		if (isRemote || isLocal)
+		// Determine which panel sent the notification.
+		MvPanel which = MvPanel::Local;
+		if (from == remote_.hwnd) which = MvPanel::Remote;
+		else if (from == common_.hwnd) which = MvPanel::Common;
+		else if (from == local_.hwnd) which = MvPanel::Local;
+		else if (from == result_.hwnd) which = MvPanel::Result;
+
+		MvPanelState const& P = (which == MvPanel::Remote) ? remote_ :
+			(which == MvPanel::Common) ? common_ :
+			(which == MvPanel::Result) ? result_ : local_;
+
+		// Auto-expand collapsed panels when the caret lands on a placeholder row.
+		if (P.collapsed && (which == MvPanel::Remote || which == MvPanel::Local))
 		{
-			MvPanel which = isRemote ? MvPanel::Remote : MvPanel::Local;
-			MvPanelState const& P = isRemote ? remote_ : local_;
-			if (P.collapsed)
+			int caretPos = int(Editor::Send(from, M::GetCurrentPos));
+			int caret = int(Editor::Send(from, M::LineFromPosition, caretPos));
+			if (caret >= 0 && caret < P.dispToSrc.GetNumElements())
 			{
-				// Auto-expand when the caret lands on a placeholder row.
-				int caretPos = int(Editor::Send(from, M::GetCurrentPos));
-				int caret = int(Editor::Send(from, M::LineFromPosition, caretPos));
-				if (caret >= 0 && caret < P.dispToSrc.GetNumElements())
+				int src = P.dispToSrc[caret];
+				if (src >= 0 && src < P.hunkLine.GetNumElements() && P.hunkLine[src])
 				{
-					int src = P.dispToSrc[caret];
-					if (src >= 0 && src < P.hunkLine.GetNumElements() && P.hunkLine[src])
-					{
-						ExpandPanel(which);
-						return;
-					}
+					ExpandPanel(which);
+					return;
 				}
-				if (!scrolling_) SyncScrolls(which);
 			}
 		}
+
+		// Sync scroll position across all visible panels (unless we are the
+		// one doing the programmatic sync).
+		if (!scrolling_ && mode_ >= 2)
+			SyncScrolls(which);
+
 		// Keep every strip's thumb in sync with its panel's scroll position.
 		InvalidateStrips();
 
-	
-	
+		// Update the change map to reflect the new visible range.
+		RefreshChangeMaps();
 
-	
-	
 		// Update the status bar text for the panel that sent the notification.
-		MvPanelState* SP = nullptr;
-		if (from == remote_.hwnd) SP = &remote_;
-		else if (from == common_.hwnd) SP = &common_;
-		else if (from == local_.hwnd) SP = &local_;
-		else if (from == result_.hwnd) SP = &result_;
-		if (SP)
+		MvPanelState* SP = (which == MvPanel::Remote) ? &remote_ :
+			(which == MvPanel::Common) ? &common_ :
+			(which == MvPanel::Result) ? &result_ : &local_;
 		{
 			int caretPos = int(Editor::Send(from, M::GetCurrentPos));
 			int line = int(Editor::Send(from, M::LineFromPosition, caretPos)) + 1;
@@ -916,7 +968,6 @@ void MergeView::OnNotify(WinHwnd from, int code)
 			char buf[64];
 			sprintf_s(buf, "Ln %d, Col %d", line, col);
 			SP->statusL = buf;
-			// Invalidate the status bar area to trigger a repaint.
 			WinRect rc;
 			GetClientRect(parent_, &rc);
 			WinRect statusRc = { 0, rc.bottom - 34, rc.right, rc.bottom };

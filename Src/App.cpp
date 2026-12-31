@@ -321,23 +321,19 @@ void App::BuildButtons()
 		return b;
 	};
 
-	if (cfg_.mode == 3)
+	// Auto-merge and commit buttons deferred to proper toolbar (T20).
+	// Only the flip button is kept for 3-way.
+	if (cfg_.mode == 3 && cfg_.resultPanel)
 	{
-		btnAutoMerge_ = MkBtn(IDB_AUTOMERGE, "Auto-merge (3-way)");
-		if (cfg_.resultPanel)
-			btnFlip_ = MkBtn(IDB_FLIP, "Show result");
+		btnFlip_ = MkBtn(IDB_FLIP, "Show result");
 	}
-	if (view_ && view_->HasResult())
-		btnCommit_ = MkBtn(IDB_COMMIT, "Commit/Resolve...");
 
 	RefreshUi();
 }
 
 void App::RefreshUi()
 {
-	if (btnAutoMerge_) EnableWindow(btnAutoMerge_, (cfg_.mode == 3) && (view_ != nullptr));
 	if (btnFlip_) EnableWindow(btnFlip_, (cfg_.mode == 3) && cfg_.resultPanel && (view_ != nullptr));
-	if (btnCommit_) EnableWindow(btnCommit_, (view_ != nullptr) && view_->HasResult());
 	if (btnFlip_ && view_ && view_->CanFlip())
 		WideText(btnFlip_, view_->ShowingBase() ? tString("Show result") : tString("Show base"));
 }
