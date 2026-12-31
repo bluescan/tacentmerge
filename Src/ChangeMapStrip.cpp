@@ -23,18 +23,25 @@ namespace ChangeMapStrip
 			return reinterpret_cast<StripState*>(GetWindowLongPtrW(h, GWLP_USERDATA));
 		}
 
-		struct Palette { COLORREF bg, common, aOnly, bOnly, mod; };
+		struct Palette { COLORREF bg, common, del, add, mod; };
 
 		Palette PaletteFor(Theme::Mode m)
 		{
 			bool dark = (m == Theme::Dark);
 			return {
-				dark ? RGB(45, 45, 48) : RGB(245, 245, 245),
-				dark ? RGB(70, 70, 75) : RGB(210, 210, 210),
-				dark ? RGB(200, 80, 80) : RGB(180, 50, 50),
-				dark ? RGB(80, 180, 80) : RGB(40, 160, 40),
-				dark ? RGB(200, 160, 60) : RGB(180, 140, 40),
+				dark ? RGB(45, 45, 48) : RGB(245, 245, 245),   // bg
+				dark ? RGB(70, 70, 75) : RGB(210, 210, 210),   // common (neutral)
+				dark ? RGB(200, 80, 80) : RGB(180, 50, 50),    // deletion (RED)
+				dark ? RGB(80, 180, 80) : RGB(40, 160, 40),    // addition (GREEN)
+				dark ? RGB(80, 120, 200) : RGB(50, 80, 180),   // modification (BLUE)
 			};
+		}
+
+		int ClampY(int y, int H)
+		{
+			if (y < 0) return 0;
+			if (y > H) return H;
+			return y;
 		}
 
 		void PaintStrip(HDC hdc, WinHwnd h)
@@ -43,88 +50,84 @@ namespace ChangeMapStrip
 			WinRect rc{}; GetClientRect(h, &rc);
 			int W = rc.right - rc.left;
 			int H = rc.bottom - rc.top;
+			if (W < 2 || H < 2) return;
 			Theme::Mode mode = S ? S->mode : Theme::DefaultMode();
 			Palette p = PaletteFor(mode);
 
+			// Create all GDI objects ONCE.
 			HBRUSH bBg = CreateSolidBrush(p.bg);
-			FillRect(hdc, &rc, bBg);
-			DeleteObject(bBg);
+			HBRUSH bCommon = CreateSolidBrush(p.common);
+			HBRUSH bDel = CreateSolidBrush(p.del);
+			HBRUSH bAdd = CreateSolidBrush(p.add);
+			HBRUSH bMod = CreateSolidBrush(p.mod);
+			HPEN penCommon = CreatePen(PS_SOLID, 1, p.common);
+			HPEN penDel = CreatePen(PS_SOLID, 1, p.del);
+			HPEN penAdd = CreatePen(PS_SOLID, 1, p.add);
+			HPEN penMod = CreatePen(PS_SOLID, 1, p.mod);
 
-			if (!S || S->segs.GetNumElements() == 0) return;
+			// Double-buffer.
+			HDC memDC = CreateCompatibleDC(hdc);
+			HBITMAP memBmp = CreateCompatibleBitmap(hdc, W, H);
+			HBITMAP oldBmp = (HBITMAP)SelectObject(memDC, memBmp);
 
-			for (int i = 0; i < S->segs.GetNumElements(); i++)
+			// Background.
 			{
-				Seg const& s = S->segs[i];
-				if (s.type == 0) // common: thin line across full width
+				HPEN oldPen = (HPEN)SelectObject(memDC, penCommon);
+				HBRUSH oldBr = (HBRUSH)SelectObject(memDC, bBg);
+				RECT r = { 0, 0, W, H };
+				FillRect(memDC, &r, bBg);
+				SelectObject(memDC, oldPen);
+				SelectObject(memDC, oldBr);
+			}
+
+			if (S && S->segs.GetNumElements() > 0)
+			{
+				int n = S->segs.GetNumElements();
+				// Draw each type as a batch of filled polygons.
+				struct { int type; HBRUSH brush; HPEN pen; } batches[] = {
+					{ 0, bCommon, penCommon },
+					{ 1, bDel,    penDel    },
+					{ 2, bAdd,    penAdd    },
+					{ 3, bMod,    penMod    },
+				};
+				for (auto const& b : batches)
 				{
-					if (s.leftFrac < 0 || s.rightFrac < 0) continue;
-					int y0 = (int)(s.leftFrac * (double)H);
-					int y1 = (int)(s.rightFrac * (double)H);
-					if (y0 < 0) y0 = 0; if (y0 > H) y0 = H;
-					if (y1 < 0) y1 = 0; if (y1 > H) y1 = H;
-					HPEN pen = CreatePen(PS_SOLID, 1, p.common);
-					HPEN oldPen = (HPEN)SelectObject(hdc, pen);
-					HBRUSH oldBr = (HBRUSH)SelectObject(hdc, GetStockObject(NULL_BRUSH));
-					MoveToEx(hdc, 0, y0, nullptr);
-					LineTo(hdc, W, y1);
-					SelectObject(hdc, oldPen);
-					SelectObject(hdc, oldBr);
-					DeleteObject(pen);
-				}
-				else if (s.type == 1) // A-only: red line on left half
-				{
-					if (s.leftFrac < 0) continue;
-					int y = (int)(s.leftFrac * (double)H);
-					if (y < 0) y = 0; if (y > H) y = H;
-					HPEN pen = CreatePen(PS_SOLID, 2, p.aOnly);
-					HPEN oldPen = (HPEN)SelectObject(hdc, pen);
-					HBRUSH oldBr = (HBRUSH)SelectObject(hdc, GetStockObject(NULL_BRUSH));
-					MoveToEx(hdc, 0, y, nullptr);
-					LineTo(hdc, W / 2, y);
-					SelectObject(hdc, oldPen);
-					SelectObject(hdc, oldBr);
-					DeleteObject(pen);
-				}
-				else if (s.type == 2) // B-only: green line on right half
-				{
-					if (s.rightFrac < 0) continue;
-					int y = (int)(s.rightFrac * (double)H);
-					if (y < 0) y = 0; if (y > H) y = H;
-					HPEN pen = CreatePen(PS_SOLID, 2, p.bOnly);
-					HPEN oldPen = (HPEN)SelectObject(hdc, pen);
-					HBRUSH oldBr = (HBRUSH)SelectObject(hdc, GetStockObject(NULL_BRUSH));
-					MoveToEx(hdc, W / 2, y, nullptr);
-					LineTo(hdc, W, y);
-					SelectObject(hdc, oldPen);
-					SelectObject(hdc, oldBr);
-					DeleteObject(pen);
-				}
-				else if (s.type == 3) // modification: amber line + fill
-				{
-					if (s.leftFrac < 0 || s.rightFrac < 0) continue;
-					int y0 = (int)(s.leftFrac * (double)H);
-					int y1 = (int)(s.rightFrac * (double)H);
-					if (y0 < 0) y0 = 0; if (y0 > H) y0 = H;
-					if (y1 < 0) y1 = 0; if (y1 > H) y1 = H;
-					int yTop = (y0 < y1) ? y0 : y1;
-					int yBot = (y0 < y1) ? y1 : y0;
-					if (yBot - yTop >= 2)
+					HPEN oldPen = (HPEN)SelectObject(memDC, b.pen);
+					HBRUSH oldBr = (HBRUSH)SelectObject(memDC, b.brush);
+					for (int i = 0; i < n; i++)
 					{
-						RECT fillR = { 0, yTop, W, yBot };
-						HBRUSH bFill = CreateSolidBrush(p.mod);
-						FillRect(hdc, &fillR, bFill);
-						DeleteObject(bFill);
+						Seg const& s = S->segs[i];
+						if (s.type != b.type) continue;
+						int ly0 = ClampY((int)(s.leftTop * (double)H), H);
+						int ly1 = ClampY((int)(s.leftBot * (double)H), H);
+						int ry0 = ClampY((int)(s.rightTop * (double)H), H);
+						int ry1 = ClampY((int)(s.rightBot * (double)H), H);
+						// Skip degenerate polygons (zero area).
+						if (ly0 == ly1 && ry0 == ry1) continue;
+						POINT pts[4] = { {0, ly0}, {W, ry0}, {W, ry1}, {0, ly1} };
+						Polygon(memDC, pts, 4);
 					}
-					HPEN pen = CreatePen(PS_SOLID, 2, p.mod);
-					HPEN oldPen = (HPEN)SelectObject(hdc, pen);
-					HBRUSH oldBr = (HBRUSH)SelectObject(hdc, GetStockObject(NULL_BRUSH));
-					MoveToEx(hdc, 0, y0, nullptr);
-					LineTo(hdc, W, y1);
-					SelectObject(hdc, oldPen);
-					SelectObject(hdc, oldBr);
-					DeleteObject(pen);
+					SelectObject(memDC, oldPen);
+					SelectObject(memDC, oldBr);
 				}
 			}
+
+			// Blit.
+			BitBlt(hdc, 0, 0, W, H, memDC, 0, 0, SRCCOPY);
+
+			// Cleanup.
+			SelectObject(memDC, oldBmp);
+			DeleteObject(memBmp);
+			DeleteDC(memDC);
+			DeleteObject(bBg);
+			DeleteObject(bCommon);
+			DeleteObject(bDel);
+			DeleteObject(bAdd);
+			DeleteObject(bMod);
+			DeleteObject(penCommon);
+			DeleteObject(penDel);
+			DeleteObject(penAdd);
+			DeleteObject(penMod);
 		}
 
 		LRESULT CALLBACK StripProc(WinHwnd h, UINT msg, WinWParam w, WinLParam l)

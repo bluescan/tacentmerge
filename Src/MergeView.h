@@ -106,5 +106,7 @@ private:
 	bool resultActive_ = false;   // true if a result window exists (or 1-way local IS the result)
 	bool showingBase_ = false;    // 3-way + resultPanel: middle shows the common base?
 	tArray<Row> rows_;            // diff rows between remote (A) and local (B)
+	tArray<Row> rowsRC_;          // 3-way: diff rows between remote (A) and common (B)
+	tArray<Row> rowsCL_;          // 3-way: diff rows between common (A) and local (B)
 	bool scrolling_ = false;
 };

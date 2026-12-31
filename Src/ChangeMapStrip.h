@@ -9,24 +9,35 @@
 
 // ChangeMapStrip: a vertical strip drawn BETWEEN two adjacent panels that shows
 // the line-by-line correspondence (mapping) from the left panel to the right
-// panel. Each non-common diff row is drawn as a line from the left edge (its
-// position in the left file) to the right edge (its position in the right file).
-// A-only rows are red (left half), B-only rows are green (right half), and
-// adjacent A+B pairs (modifications) are connected with amber lines and a
-// semi-transparent fill between them.
+// panel.
 //
-// This is the SECOND of two vertical indicators (the first being the
-// ScrollbarStrip with diff ticks). In a 3-panel layout there are two change-
-// map strips: one between Remote and Middle, one between Middle and Local.
+// Drawing model (all positions are 0..1 fractions of the strip height):
+//   - Common rows: a parallelogram from (left, leftTop..leftBot) to (right, rightTop..rightBot).
+//   - Deletion (RED): two edges converging from the left-side range
+//     (leftTop..leftBot) to a single anchor point on the right (rightTop==rightBot).
+//     The triangle between the edges is filled with the deletion colour.
+//   - Addition (GREEN): two edges converging from a single anchor point on the
+//     left (leftTop==leftBot) to the right-side range (rightTop..rightBot).
+//     The triangle is filled with the addition colour.
+//   - Modification (BLUE): a trapezoid from (left, leftTop..leftBot) to
+//     (right, rightTop..rightBot), filled with the modification colour.
+//
+// The "deletion" vs "addition" is relative to a reference panel:
+//   2-way:  right panel is the reference.
+//   3-way:  middle (common) panel is the reference for both strips.
+//
+// No vertical edge lines are drawn — only the two diagonal connector edges and
+// the fill between them.
 //
 namespace ChangeMapStrip
 {
-	// One segment to draw: a line from (leftFrac, type) to (rightFrac).
-	// leftFrac / rightFrac are 0..1 vertical fractions (top=0, bottom=1).
+	// One segment to draw. Positions are 0..1 (top=0, bottom=1); -1 means absent.
 	struct Seg
 	{
-		float leftFrac = 0;    // position in left panel (0..1); -1 if no left
-		float rightFrac = 0;   // position in right panel (0..1); -1 if no right
+		float leftTop = -1;    // top position on left edge (-1 = no left side)
+		float leftBot = -1;    // bottom position on left edge
+		float rightTop = -1;   // top position on right edge (-1 = no right side)
+		float rightBot = -1;   // bottom position on right edge
 		int type = 0;          // 0=common, 1=A-only, 2=B-only, 3=modification
 	};
 

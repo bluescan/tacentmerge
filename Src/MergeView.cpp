@@ -223,8 +223,15 @@ void MergeView::SetTheme(Theme::Mode theme)
 void MergeView::RebuildDiff()
 {
 	rows_ = tArray<Row>();
+	rowsRC_ = tArray<Row>();
+	rowsCL_ = tArray<Row>();
 	if (mode_ >= 2 && remote_.hwnd && local_.hwnd)
 		rows_ = Diff::DiffLines(textRemote_, textLocal_);
+	if (mode_ == 3 && textCommon_.Length() > 0)
+	{
+		rowsRC_ = Diff::DiffLines(textRemote_, textCommon_);
+		rowsCL_ = Diff::DiffLines(textCommon_, textLocal_);
+	}
 }
 
 
@@ -408,35 +415,36 @@ void MergeView::OnSize()
 
 	
 
+	// Layout: [sb] [panel0] [cm] [panel1] [cm] [panel2] [sb]
+	// The scrollbar strips are OUTSIDE the panels (far left and far right).
 	int stripW = ScrollbarStrip::Width();
 	int cmW = (mode_ >= 2) ? ChangeMapStrip::Width() : 0;
 	int nGaps = (mode_ >= 3) ? 2 : (mode_ == 2 ? 1 : 0);
-	int cellW = (W - nGaps * cmW) / nPanels;
+	// Account for both outer scrollbars in the width budget.
+	int sbTotal = (nPanels >= 2) ? 2 * stripW : 0;
+	int cellW = (W - sbTotal - nGaps * cmW) / nPanels;
 	if (cellW < 60) cellW = 60;
-	int x = 0;
+	int titleH = 34;
+	int statusH = 34;
+	int editorH = H - titleH - statusH;
+	if (editorH < 20) editorH = 20;
+
+	int x = (nPanels >= 2) ? stripW : 0;
 	for (int i = 0; i < nPanels; i++)
 	{
-		int w = (i == nPanels - 1) ? (W - x - (nPanels - 1 - i) * cmW * 0) : cellW;
-		// Recalculate: last panel gets remaining width minus any trailing gaps (none)
+		int w = cellW;
 		if (i == nPanels - 1)
-			w = W - x - (nPanels - 1 - i) * cmW;
-		else
-			w = cellW;
+			w = W - x - ((nPanels >= 2) ? stripW : 0);
 		WinHwnd h = HwndFor(panels[i]);
 		WinHwnd sb = SbFor(panels[i]);
-		int editorW = w - (sb ? stripW : 0);
+		int editorW = w; // scrollbar is now outside the panel cell
 		if (editorW < 20) editorW = 20;
-		int titleH = 34;
-		int statusH = 34;
-		int editorH = H - titleH - statusH;
-		if (editorH < 20) editorH = 20;
 		MvPanelState* P = State(panels[i]);
 		if (h) SetWindowPos(h, nullptr, x, titleH, editorW, editorH, SWP_NOZORDER);
 		if (P->titleBar) SetWindowPos(P->titleBar, nullptr, x, 0, w, titleH, SWP_NOZORDER);
 		int sbHalf = w / 2;
 		if (P->statusBarL) SetWindowPos(P->statusBarL, nullptr, x, H - statusH, sbHalf, statusH, SWP_NOZORDER);
 		if (P->statusBarR) SetWindowPos(P->statusBarR, nullptr, x + sbHalf, H - statusH, w - sbHalf, statusH, SWP_NOZORDER);
-		if (sb) SetWindowPos(sb, nullptr, x + w - stripW, titleH, stripW, H - titleH - statusH, SWP_NOZORDER);
 		x += w;
 
 		// Place the change-map strip after this panel (before the next).
@@ -450,6 +458,23 @@ void MergeView::OnSize()
 			ShowWindow(P->cm, SW_HIDE);
 		}
 		x += (i < nPanels - 1) ? cmW : 0;
+	}
+
+	// Position the scrollbar strips on the outer edges.
+	if (nPanels >= 2)
+	{
+		WinHwnd leftSb = SbFor(panels[0]);
+		if (leftSb)
+			SetWindowPos(leftSb, nullptr, 0, titleH, stripW, H - titleH - statusH, SWP_NOZORDER);
+		WinHwnd rightSb = SbFor(panels[nPanels - 1]);
+		if (rightSb)
+			SetWindowPos(rightSb, nullptr, W - stripW, titleH, stripW, H - titleH - statusH, SWP_NOZORDER);
+		// Hide scrollbars of panels that are NOT the first or last (e.g. middle in 3-way).
+		for (int i = 1; i < nPanels - 1; i++)
+		{
+			WinHwnd sbMid = SbFor(panels[i]);
+			if (sbMid) ShowWindow(sbMid, SW_HIDE);
+		}
 	}
 
 	// Show the panels (and their strips) in this layout, hide the rest (the
@@ -663,7 +688,6 @@ void MergeView::InvalidateStrips()
 void MergeView::RefreshChangeMaps()
 {
 	if (mode_ < 2) return;
-	if (rows_.GetNumElements() == 0) return;
 
 	// Determine the visible line range from the first active panel.
 	WinHwnd refPanel = remote_.hwnd ? remote_.hwnd : local_.hwnd;
@@ -678,87 +702,147 @@ void MergeView::RefreshChangeMaps()
 	if (visCount < 1) visCount = 1;
 	int visLast = visFirst + visCount; // exclusive
 
-	// Total line counts on each side (kept for potential 3-way mapping later).
-	tArray<tString> linesA = Diff::SplitLines(textRemote_);
-	tArray<tString> linesB = Diff::SplitLines(textLocal_);
-	int totalA = linesA.GetNumElements();
-	int totalB = linesB.GetNumElements();
-	if (totalA < 1) totalA = 1;
-	if (totalB < 1) totalB = 1;
-
-	// Helper: map a source line to a fraction in [0,1] relative to the visible window.
-	// If the line is outside the visible window, return -1 (excluded).
-	auto fracIn = [&](int srcLine) -> float
+	// Map a line to its TOP edge as a fraction of the visible strip [0,1].
+	// The top edge of line N is at fraction (N - visFirst) / visCount.
+	// The bottom edge of line N is at fraction (N+1 - visFirst) / visCount.
+	auto fracTop = [&](int line) -> float
 	{
-		if (srcLine < visFirst || srcLine >= visLast) return -1;
-		return (float)((srcLine - visFirst + 0.5) / (double)visCount);
+		return (float)((line - visFirst) / (double)visCount);
+	};
+	auto fracBot = [&](int line) -> float
+	{
+		return (float)((line + 1 - visFirst) / (double)visCount);
+	};
+	// Clamp to [0,1] so partially-visible lines still render.
+	auto c01 = [](float f) -> float
+	{
+		if (f < 0) return 0;
+		if (f > 1) return 1;
+		return f;
 	};
 
-	// Build segments for the first gap (remote vs middle/local).
-	tArray<ChangeMapStrip::Seg> segs;
-	for (int i = 0; i < rows_.GetNumElements(); i++)
+	// Build segments from a diff row list (generic for any pair of files).
+	// Semantic types: 0=common, 1=deletion(RED), 2=addition(GREEN), 3=modification(BLUE).
+	// refIsB: if true, B is the reference/base. Then A-only = addition, B-only = deletion.
+	//          if false, A is the reference/base. Then A-only = deletion, B-only = addition.
+	auto buildSegs = [&](tArray<Row> const& rows, bool refIsB) -> tArray<ChangeMapStrip::Seg>
 	{
-		Row const& r = rows_[i];
-		ChangeMapStrip::Seg s;
-		if (r.common())
+		tArray<ChangeMapStrip::Seg> segs;
+		if (rows.GetNumElements() == 0) return segs;
+		int posA = 0, posB = 0;
+		for (int i = 0; i < rows.GetNumElements(); i++)
 		{
-			// Common: skip if entirely outside visible range.
-			int midA = (r.aCount > 0) ? (r.aStart + r.aCount / 2) : -1;
-			int midB = (r.bCount > 0) ? (r.bStart + r.bCount / 2) : -1;
-			s.leftFrac = (midA >= 0) ? fracIn(midA) : -1;
-			s.rightFrac = (midB >= 0) ? fracIn(midB) : -1;
-			if (s.leftFrac < 0 && s.rightFrac < 0) continue;
-			s.type = 0;
-			segs.Append(s);
-		}
-		else if (r.side == Side::A)
-		{
-			// A-only: check if next row is B (modification).
-			if (i + 1 < rows_.GetNumElements() && rows_[i + 1].side == Side::B)
+			Row const& r = rows[i];
+			ChangeMapStrip::Seg s;
+
+			if (r.common())
 			{
-				// Modification: fill between.
-				Row const& next = rows_[i + 1];
-				int midA = r.aStart + r.aCount / 2;
-				int midB = next.bStart + next.bCount / 2;
-				s.leftFrac = fracIn(midA);
-				s.rightFrac = fracIn(midB);
-				i++; // skip the B row
-				if (s.leftFrac < 0 && s.rightFrac < 0) continue;
-				s.type = 3;
+				float lTop = fracTop(r.aStart);
+				float lBot = fracBot(r.aStart + r.aCount - 1);
+				float rTop = fracTop(r.bStart);
+				float rBot = fracBot(r.bStart + r.bCount - 1);
+				posA += r.aCount;
+				posB += r.bCount;
+				if ((lBot < 0 && rBot < 0) || (lTop > 1 && rTop > 1)) continue;
+				s.leftTop = c01(lTop); s.leftBot = c01(lBot);
+				s.rightTop = c01(rTop); s.rightBot = c01(rBot);
+				s.type = 0;
 				segs.Append(s);
 			}
-			else
+			else if (r.side == Side::A)
 			{
-				int midA = r.aStart + r.aCount / 2;
-				s.leftFrac = fracIn(midA);
-				if (s.leftFrac < 0) continue;
-				s.rightFrac = -1;
-				s.type = 1;
-				segs.Append(s);
+				if (i + 1 < rows.GetNumElements() && rows[i + 1].side == Side::B)
+				{
+					// Modification: always type 3 (BLUE).
+					Row const& next = rows[i + 1];
+					float lTop = fracTop(r.aStart);
+					float lBot = fracBot(r.aStart + r.aCount - 1);
+					float rTop = fracTop(next.bStart);
+					float rBot = fracBot(next.bStart + next.bCount - 1);
+					i++;
+					posA += r.aCount;
+					posB += next.bCount;
+					if ((lBot < 0 && rBot < 0) || (lTop > 1 && rTop > 1)) continue;
+					s.leftTop = c01(lTop); s.leftBot = c01(lBot);
+					s.rightTop = c01(rTop); s.rightBot = c01(rBot);
+					s.type = 3;
+					segs.Append(s);
+				}
+				else
+				{
+					// A-only: if A is reference → deletion (RED); else addition (GREEN).
+					float lTop = fracTop(r.aStart);
+					float lBot = fracBot(r.aStart + r.aCount - 1);
+					float anchor = fracTop(posB);
+					posA += r.aCount;
+					if (lBot < 0 && anchor < 0) continue;
+					if (lTop > 1 && anchor > 1) continue;
+					s.leftTop = c01(lTop); s.leftBot = c01(lBot);
+					s.rightTop = c01(anchor); s.rightBot = c01(anchor);
+					s.type = refIsB ? 2 : 1;  // addition if B is ref, deletion if A is ref
+					segs.Append(s);
+				}
+			}
+			else // Side::B
+			{
+				if (i + 1 < rows.GetNumElements() && rows[i + 1].side == Side::A)
+				{
+					// Modification (B-then-A ordering): type 3 (BLUE).
+					Row const& next = rows[i + 1];
+					float lTop = fracTop(next.aStart);
+					float lBot = fracBot(next.aStart + next.aCount - 1);
+					float rTop = fracTop(r.bStart);
+					float rBot = fracBot(r.bStart + r.bCount - 1);
+					i++;
+					posA += next.aCount;
+					posB += r.bCount;
+					if ((lBot < 0 && rBot < 0) || (lTop > 1 && rTop > 1)) continue;
+					s.leftTop = c01(lTop); s.leftBot = c01(lBot);
+					s.rightTop = c01(rTop); s.rightBot = c01(rBot);
+					s.type = 3;
+					segs.Append(s);
+				}
+				else
+				{
+					// B-only: if B is reference → deletion (RED); else addition (GREEN).
+					float anchor = fracTop(posA);
+					float rTop = fracTop(r.bStart);
+					float rBot = fracBot(r.bStart + r.bCount - 1);
+					posB += r.bCount;
+					if (anchor < 0 && rBot < 0) continue;
+					if (anchor > 1 && rTop > 1) continue;
+					s.leftTop = c01(anchor); s.leftBot = c01(anchor);
+					s.rightTop = c01(rTop); s.rightBot = c01(rBot);
+					s.type = refIsB ? 1 : 2;  // deletion if B is ref, addition if A is ref
+					segs.Append(s);
+				}
 			}
 		}
-		else // Side::B
-		{
-			int midB = r.bStart + r.bCount / 2;
-			s.leftFrac = -1;
-			s.rightFrac = fracIn(midB);
-			if (s.rightFrac < 0) continue;
-			s.type = 2;
-			segs.Append(s);
-		}
+		return segs;
+	};
+
+	if (mode_ == 2)
+	{
+		// 2-way: right panel (Local) is the reference. A=Remote, B=Local.
+		// refIsB = true → A-only=addition(GREEN), B-only=deletion(RED).
+		tArray<ChangeMapStrip::Seg> segs = buildSegs(rows_, /*refIsB=*/true);
+		if (remote_.cm)
+			ChangeMapStrip::SetSegments(remote_.cm, segs.GetElements(), segs.GetNumElements());
 	}
-
-	if (remote_.cm)
-		ChangeMapStrip::SetSegments(remote_.cm, segs.GetElements(), segs.GetNumElements());
-
-	// For 3-way: the second gap shows middle (common) vs local.
-	// For now, use the same segments (refine later for true 3-way mapping).
-	if (mode_ == 3)
+	else // mode_ == 3
 	{
+		// 3-way: middle panel (Common) is the reference for both strips.
+		// Left strip: A=Remote, B=Common. refIsB=true → A-only=GREEN, B-only=RED.
+		tArray<ChangeMapStrip::Seg> segsL = buildSegs(rowsRC_, /*refIsB=*/true);
+		if (remote_.cm)
+			ChangeMapStrip::SetSegments(remote_.cm, segsL.GetElements(), segsL.GetNumElements());
+
+		// Right strip: A=Common, B=Local. refIsB=false → A-only=RED, B-only=GREEN.
+		tArray<ChangeMapStrip::Seg> segsR = buildSegs(rowsCL_, /*refIsB=*/false);
 		if (common_.cm)
-			ChangeMapStrip::SetSegments(common_.cm, segs.GetElements(), segs.GetNumElements());
+			ChangeMapStrip::SetSegments(common_.cm, segsR.GetElements(), segsR.GetNumElements());
 		else if (result_.cm)
-			ChangeMapStrip::SetSegments(result_.cm, segs.GetElements(), segs.GetNumElements());
+			ChangeMapStrip::SetSegments(result_.cm, segsR.GetElements(), segsR.GetNumElements());
 	}
 }
 
