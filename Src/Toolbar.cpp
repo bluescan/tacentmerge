@@ -261,7 +261,7 @@ bool Toolbar::OnDrawItem(LPDRAWITEMSTRUCT dis)
 
 		// Icon or text fallback.
 		ButtonDef const& btn = buttons_[i];
-		if (btn.iconW > 0 && !btn.iconPixels.IsValid())
+		if (btn.iconW > 0 && btn.iconPixels.GetNumElements() > 0)
 			DrawIcon(hdc, btn, dis, disabled);
 		else
 		{
@@ -269,7 +269,7 @@ bool Toolbar::OnDrawItem(LPDRAWITEMSTRUCT dis)
 			SetBkMode(hdc, TRANSPARENT);
 			SetTextColor(hdc, disabled ? RGB(100,100,100) : RGB(200,200,200));
 			DrawTextW(hdc, reinterpret_cast<LPCWSTR>(w.GetElements()), -1,
-				&dis->rcItem, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+				&dis->rcItem, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
 		}
 
 		// 1 px border.
