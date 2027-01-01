@@ -31,7 +31,7 @@ public:
 		tArray<uint8> iconPixels;
 	};
 
-	Toolbar(WinHwnd parent, WinHInstance hInst, int iconSize = 48, int btnSize = 64);
+	Toolbar(WinHwnd parent, WinHInstance hInst, int iconSize = 48, int btnSize = 56);
 	~Toolbar();
 
 	void AddButton(int id, tString const& label, tString const& svgFile);
@@ -59,7 +59,7 @@ private:
 	WinHwnd parent_ = nullptr;
 	WinHInstance hInst_ = nullptr;
 	int iconSize_ = 48;
-	int btnSize_ = 64;
+	int btnSize_ = 56;
 	int padding_ = 8;
 	tColour4b iconColor_ = tColour4b(220, 220, 220, 255);
 	tArray<ButtonDef> buttons_;

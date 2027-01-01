@@ -259,7 +259,14 @@ bool Toolbar::OnDrawItem(LPDRAWITEMSTRUCT dis)
 		HDC hdc = dis->hDC;
 		bool disabled = (dis->itemState & ODS_DISABLED) != 0;
 
-		// No button background — draw the icon directly on the window background.
+		// Fill with the parent window's background colour (no visible button chrome).
+		HBRUSH parentBg = (HBRUSH)GetClassLongPtrW(parent_, GCLP_HBRBACKGROUND);
+		if (parentBg)
+			FillRect(hdc, &dis->rcItem, parentBg);
+		else
+			FillRect(hdc, &dis->rcItem, CreateSolidBrush(RGB(30, 30, 30)));
+
+		// Draw the icon centred.
 		ButtonDef const& btn = buttons_[i];
 		if (btn.iconW > 0 && btn.iconPixels.GetNumElements() > 0)
 			DrawIcon(hdc, btn, dis, disabled);
