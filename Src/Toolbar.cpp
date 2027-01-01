@@ -110,6 +110,13 @@ void Toolbar::SetIconColor(tColour4b color)
 }
 
 
+void Toolbar::SetBgColor(COLORREF color)
+{
+	bgColor_ = color;
+	Invalidate();
+}
+
+
 void Toolbar::Invalidate()
 {
 	for (int i = 0; i < buttons_.GetNumElements(); i++)
@@ -259,12 +266,10 @@ bool Toolbar::OnDrawItem(LPDRAWITEMSTRUCT dis)
 		HDC hdc = dis->hDC;
 		bool disabled = (dis->itemState & ODS_DISABLED) != 0;
 
-		// Fill with the parent window's background colour (no visible button chrome).
-		HBRUSH parentBg = (HBRUSH)GetClassLongPtrW(parent_, GCLP_HBRBACKGROUND);
-		if (parentBg)
-			FillRect(hdc, &dis->rcItem, parentBg);
-		else
-			FillRect(hdc, &dis->rcItem, CreateSolidBrush(RGB(30, 30, 30)));
+		// Fill with the toolbar background colour (matches window).
+		HBRUSH fillBrush = CreateSolidBrush(bgColor_);
+		FillRect(hdc, &dis->rcItem, fillBrush);
+		DeleteObject(fillBrush);
 
 		// Draw the icon centred.
 		ButtonDef const& btn = buttons_[i];
@@ -283,31 +288,41 @@ void Toolbar::DrawIcon(HDC hdc, ButtonDef const& btn, LPDRAWITEMSTRUCT dis, bool
 	int numPixels = w * h;
 	if (numPixels <= 0 || btn.iconPixels.GetNumElements() < numPixels * 4) return;
 
+	uint8 br = GetRValue(bgColor_), bgg = GetGValue(bgColor_), bgb = GetBValue(bgColor_);
 	tColour4b tint = disabled ? DimColor(iconColor_) : iconColor_;
-	tArray<uint8> tinted;
-	tinted.ResizeTo(numPixels * 4);
+	uint8 tr = tint.R, tg = tint.G, tb = tint.B;
+
+	// Software alpha blend: where a==0 use bg; where a>0 blend tint over bg.
+	// Source is bottom-up; output is top-down. Result is fully opaque (a=255).
+	tArray<uint8> pixels;
+	pixels.ResizeTo(numPixels * 4);
 	uint8 const* src = btn.iconPixels.GetElements();
 
-	// Source is bottom-up; dest is top-down.
 	for (int row = 0; row < h; row++)
 	{
-		uint8* dstRow = tinted.GetElements() + row * w * 4;
+		uint8* dstRow = pixels.GetElements() + row * w * 4;
 		uint8 const* srcRow = src + (h - 1 - row) * w * 4;
 		for (int col = 0; col < w; col++)
 		{
 			uint8 a = srcRow[col * 4 + 3];
-			if (a == 0) {
-				dstRow[col*4] = dstRow[col*4+1] = dstRow[col*4+2] = dstRow[col*4+3] = 0;
-			} else {
-				dstRow[col*4] = tint.R;
-				dstRow[col*4+1] = tint.G;
-				dstRow[col*4+2] = tint.B;
-				dstRow[col*4+3] = a;
+			if (a == 0)
+			{
+				dstRow[col*4]   = br;
+				dstRow[col*4+1] = bgg;
+				dstRow[col*4+2] = bgb;
 			}
+			else
+			{
+				uint8 invA = 255 - a;
+				dstRow[col*4]   = (uint8)((tr * a + br * invA) / 255);
+				dstRow[col*4+1] = (uint8)((tg * a + bgg * invA) / 255);
+				dstRow[col*4+2] = (uint8)((tb * a + bgb * invA) / 255);
+			}
+			dstRow[col*4+3] = 255;
 		}
 	}
 
-	// 32-bit top-down DIB.
+	// Fully-opaque 32-bit top-down DIB; simple SRCCOPY blit.
 	BITMAPINFO bi = {};
 	bi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
 	bi.bmiHeader.biWidth = w;
@@ -324,14 +339,14 @@ void Toolbar::DrawIcon(HDC hdc, ButtonDef const& btn, LPDRAWITEMSTRUCT dis, bool
 		if (dib)   DeleteObject(dib);
 		return;
 	}
-	std::memcpy(bits, tinted.GetElements(), tinted.GetNumElements());
+	std::memcpy(bits, pixels.GetElements(), pixels.GetNumElements());
 	HGDIOBJ old = SelectObject(memDC, dib);
 
 	RECT rc = dis->rcItem;
 	int x = rc.left + ((rc.right - rc.left) - w) / 2;
 	int y = rc.top  + ((rc.bottom - rc.top)  - h) / 2;
 
-	BitBlt(hdc, x, y, w, h, memDC, 0, 0, SRCALPHA);
+	BitBlt(hdc, x, y, w, h, memDC, 0, 0, SRCCOPY);
 
 	SelectObject(memDC, old);
 	DeleteObject(dib);

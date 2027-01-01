@@ -208,7 +208,7 @@ bool App::Launch(AppConfig const& cfg)
 	Theme::ApplyWindowTheme(hwnd_, dark);
 	initialResult_ = view_->HasResult() ? view_->ResultText() : tString();
 	SetWindowTextW(hwnd_, L"TacentMerge");
-	view_->SetTopMargin(72);
+	view_->SetTopMargin(80);
 	view_->OnSize();
 	if (view_) view_->RefreshStrips();
 	if (view_) view_->RefreshChangeMaps();
@@ -223,7 +223,7 @@ bool App::Launch(AppConfig const& cfg)
 void App::BuildButtons()
 {
 	// Icon-only toolbar (T20).
-	toolbar_ = new Toolbar(hwnd_, hInst_, 48, 56);
+	toolbar_ = new Toolbar(hwnd_, hInst_, 56, 64);
 	toolbar_->AddButton(IDB_NEXTDIFF,     "Next diff",     "NextDiff.svg");
 	toolbar_->AddButton(IDB_PREVDIFF,     "Prev diff",     "PrevDiff.svg");
 	toolbar_->AddButton(IDB_NEXTCONFLICT, "Next conflict", "NextConflict.svg");
@@ -239,6 +239,7 @@ void App::BuildButtons()
 		? tColour4b(200, 200, 200, 255)
 		: tColour4b(40,  40,  40,  255);
 	toolbar_->SetIconColor(iconColor);
+	toolbar_->SetBgColor((themeMode_ == Theme::Dark) ? RGB(30, 30, 30) : RGB(240, 240, 240));
 
 	// The flip button (3-way + result panel) stays as a push button for now.
 	if (cfg_.mode == 3 && cfg_.resultPanel)
@@ -282,6 +283,7 @@ void App::SetTheme(Theme::Mode mode)
 			? tColour4b(200, 200, 200, 255)
 			: tColour4b(40,  40,  40,  255);
 		toolbar_->SetIconColor(c);
+		toolbar_->SetBgColor((mode == Theme::Dark) ? RGB(30, 30, 30) : RGB(240, 240, 240));
 	}
 
 	// Match the OS chrome (title bar) to the theme.

@@ -31,13 +31,14 @@ public:
 		tArray<uint8> iconPixels;
 	};
 
-	Toolbar(WinHwnd parent, WinHInstance hInst, int iconSize = 48, int btnSize = 56);
+	Toolbar(WinHwnd parent, WinHInstance hInst, int iconSize = 48, int btnSize = 64);
 	~Toolbar();
 
 	void AddButton(int id, tString const& label, tString const& svgFile);
 	void Build();
 	void Layout();
 	void SetIconColor(tColour4b color);
+	void SetBgColor(COLORREF color);
 	void Invalidate();
 
 	// Call from the parent's WndProc on WM_DRAWITEM.
@@ -59,8 +60,9 @@ private:
 	WinHwnd parent_ = nullptr;
 	WinHInstance hInst_ = nullptr;
 	int iconSize_ = 48;
-	int btnSize_ = 56;
+	int btnSize_ = 64;
 	int padding_ = 8;
 	tColour4b iconColor_ = tColour4b(220, 220, 220, 255);
+	COLORREF bgColor_ = RGB(30, 30, 30);
 	tArray<ButtonDef> buttons_;
 };
