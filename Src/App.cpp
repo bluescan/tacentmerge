@@ -112,9 +112,7 @@ LRESULT CALLBACK App::WndProc(WinHwnd hwnd, UINT msg, WinWParam w, WinLParam l)
 			int code = int(HIWORD(w));
 			if (code == BN_CLICKED)
 			{
-				if (id == App::IDB_AUTOMERGE)       app->DoAutoMerge();
-				else if (id == App::IDB_FLIP)        app->DoFlip();
-				else if (id == App::IDB_COMMIT)      app->Commit();
+				if (id == App::IDB_FLIP)            app->DoFlip();
 				else if (id == App::IDB_APPLYMERGE)  app->DoAutoMerge();
 				else if (id == App::IDB_SETTINGS)    app->ShowSettings();
 				else if (id == App::IDB_HELP)        app->ShowHelp();
@@ -122,29 +120,6 @@ LRESULT CALLBACK App::WndProc(WinHwnd hwnd, UINT msg, WinWParam w, WinLParam l)
 				// Navigation (NextDiff, PrevDiff, NextConflict, PrevConflict)
 				// will be wired to MergeView scrolling in a future task.
 				return 0;
-			}
-			switch (id)
-			{
-				case App::IDM_FILE_COMMIT: app->Commit(); return 0;
-				case App::IDM_FILE_EXIT:   DestroyWindow(hwnd); return 0;
-				case App::IDM_VIEW_COLLAPSE:
-					if (app->view_) app->view_->CollapseAll();
-					return 0;
-				case App::IDM_VIEW_EXPAND:
-					if (app->view_)
-					{
-						app->view_->ExpandPanel(MvPanel::Remote);
-						app->view_->ExpandPanel(MvPanel::Local);
-					}
-					return 0;
-				case App::IDM_VIEW_DARK:
-					app->SetTheme(Theme::Dark); return 0;
-				case App::IDM_VIEW_LIGHT:
-					app->SetTheme(Theme::Light); return 0;
-				case App::IDM_MERGE_AUTOMERGE: app->DoAutoMerge(); return 0;
-				case App::IDM_MERGE_FLIP:      app->DoFlip(); return 0;
-				case App::IDM_HELP_ABOUT:     app->ShowAbout(); return 0;
-				case App::IDM_HELP_HELP:      app->ShowHelp(); return 0;
 			}
 			return 0;
 		}
@@ -228,10 +203,8 @@ bool App::Launch(AppConfig const& cfg)
 												cfg_.fileLocal, cfg_.textLocal,
 												cfg_.mode, cfg_.resultPanel);
 
-	BuildMenu();
 	BuildButtons();
-	// Now that the menu and panels exist, darken the menu bar and popup menus
-	// to match the theme.
+	// Darken the title bar to match the theme.
 	Theme::ApplyWindowTheme(hwnd_, dark);
 	initialResult_ = view_->HasResult() ? view_->ResultText() : tString();
 	SetWindowTextW(hwnd_, L"TacentMerge");
@@ -246,40 +219,6 @@ bool App::Launch(AppConfig const& cfg)
 	return true;
 }
 
-void App::BuildMenu()
-{
-	HMENU menu = CreateMenu();
-	HMENU file = CreatePopupMenu();
-	HMENU view = CreatePopupMenu();
-	HMENU merge = CreatePopupMenu();
-	HMENU help = CreatePopupMenu();
-
-	AppendMenuW(file, MF_STRING, IDM_FILE_COMMIT, L"Commit/Resolve...");
-	AppendMenuW(file, MF_SEPARATOR, 0, nullptr);
-	AppendMenuW(file, MF_STRING, IDM_FILE_EXIT, L"Exit");
-
-	AppendMenuW(view, MF_STRING, IDM_VIEW_COLLAPSE, L"Collapse panels");
-	AppendMenuW(view, MF_STRING, IDM_VIEW_EXPAND, L"Expand panels");
-	AppendMenuW(view, MF_SEPARATOR, 0, nullptr);
-	AppendMenuW(view, MF_STRING, IDM_VIEW_DARK,  L"Dark theme");
-	AppendMenuW(view, MF_STRING, IDM_VIEW_LIGHT, L"Light theme");
-	CheckMenuItem(view, IDM_VIEW_DARK,  MF_BYCOMMAND | (themeMode_ == Theme::Dark  ? MF_CHECKED : MF_UNCHECKED));
-	CheckMenuItem(view, IDM_VIEW_LIGHT, MF_BYCOMMAND | (themeMode_ == Theme::Light ? MF_CHECKED : MF_UNCHECKED));
-
-	AppendMenuW(merge, MF_STRING, IDM_MERGE_AUTOMERGE, L"Auto-merge...");
-	AppendMenuW(merge, MF_STRING, IDM_MERGE_FLIP, L"Flip middle (base/result)");
-
-	AppendMenuW(help, MF_STRING, IDM_HELP_ABOUT, L"About...");
-	AppendMenuW(help, MF_STRING, IDM_HELP_HELP, L"Help...");
-
-	AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(reinterpret_cast<void*>(file)), L"File");
-	AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(reinterpret_cast<void*>(view)), L"View");
-	if (cfg_.mode == 3)
-		AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(reinterpret_cast<void*>(merge)), L"Merge");
-	AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(reinterpret_cast<void*>(help)), L"Help");
-
-	SetMenu(hwnd_, menu);
-}
 
 void App::BuildButtons()
 {
@@ -345,25 +284,11 @@ void App::SetTheme(Theme::Mode mode)
 		toolbar_->SetIconColor(c);
 	}
 
-	// Match the OS chrome (title bar, menu bar and panel scrollbars) to the theme.
+	// Match the OS chrome (title bar) to the theme.
 	if (hwnd_)
 	{
 		Theme::ApplyWindowTheme(hwnd_, mode == Theme::Dark);
-		// The window-class background brush is fixed at creation; refresh the
-		// client area so it picks up the right colour.
 		InvalidateRect(hwnd_, nullptr, TRUE);
-
-		// Update the View menu checkmarks (File=0, View=1).
-		HMENU menu = GetMenu(hwnd_);
-		if (menu)
-		{
-			HMENU view = GetSubMenu(menu, 1);
-			if (view)
-			{
-				CheckMenuItem(view, IDM_VIEW_DARK,  MF_BYCOMMAND | (mode == Theme::Dark  ? MF_CHECKED : MF_UNCHECKED));
-				CheckMenuItem(view, IDM_VIEW_LIGHT, MF_BYCOMMAND | (mode == Theme::Light ? MF_CHECKED : MF_UNCHECKED));
-			}
-		}
 	}
 }
 

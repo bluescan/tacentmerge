@@ -6,6 +6,7 @@
 #include <Foundation/tString.h>
 #include "MergeView.h"
 #include "Theme.h"
+#include "Toolbar.h"
 
 // All operational data is UTF-8 (tString). Wide chars appear only at Win32 boundaries.
 struct AppConfig
@@ -26,20 +27,17 @@ class App
 public:
 	enum
 	{
-		IDM_FILE_COMMIT = 100,
-		IDM_FILE_EXIT,
-		IDM_VIEW_COLLAPSE,
-		IDM_VIEW_EXPAND,
-		IDM_VIEW_DARK,
-		IDM_VIEW_LIGHT,
-		IDM_MERGE_AUTOMERGE,
-		IDM_MERGE_FLIP,
-		IDM_HELP_ABOUT,
-		IDM_HELP_HELP,
+		IDB_FLIP = 500,
 
-		IDB_AUTOMERGE = 500,
-		IDB_FLIP,
-		IDB_COMMIT,
+		// Toolbar icon buttons (T20).
+		IDB_NEXTDIFF = 600,
+		IDB_PREVDIFF,
+		IDB_NEXTCONFLICT,
+		IDB_PREVCONFLICT,
+		IDB_APPLYMERGE,
+		IDB_SETTINGS,
+		IDB_HELP,
+		IDB_INFO,
 	};
 
 	explicit App(WinHInstance hInstance);
@@ -54,7 +52,6 @@ public:
 private:
 	static LRESULT CALLBACK WndProc(WinHwnd hwnd, UINT msg, WinWParam w, WinLParam l);
 
-	void BuildMenu();
 	void BuildButtons();
 	void RefreshUi();
 	void SetTheme(Theme::Mode mode);
@@ -64,6 +61,7 @@ private:
 	void DoFlip();
 	void ShowAbout();
 	void ShowHelp();
+	void ShowSettings();
 
 	WinHwnd hwnd_ = nullptr;
 	WinHInstance hInst_ = nullptr;
@@ -71,7 +69,6 @@ private:
 	Theme::Mode themeMode_ = Theme::Dark;
 	MergeView* view_ = nullptr;
 	tString initialResult_;
-	WinHwnd btnAutoMerge_ = nullptr;
+	Toolbar* toolbar_ = nullptr;
 	WinHwnd btnFlip_ = nullptr;
-	WinHwnd btnCommit_ = nullptr;
 };
