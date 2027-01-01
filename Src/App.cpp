@@ -208,7 +208,7 @@ bool App::Launch(AppConfig const& cfg)
 	Theme::ApplyWindowTheme(hwnd_, dark);
 	initialResult_ = view_->HasResult() ? view_->ResultText() : tString();
 	SetWindowTextW(hwnd_, L"TacentMerge");
-	view_->SetTopMargin(44);
+	view_->SetTopMargin(100);
 	view_->OnSize();
 	if (view_) view_->RefreshStrips();
 	if (view_) view_->RefreshChangeMaps();
