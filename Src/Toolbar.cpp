@@ -257,33 +257,12 @@ bool Toolbar::OnDrawItem(LPDRAWITEMSTRUCT dis)
 		if (dis->hwndItem != buttons_[i].hWnd) continue;
 
 		HDC hdc = dis->hDC;
-		bool pressed  = (dis->itemState & ODS_SELECTED) != 0;
 		bool disabled = (dis->itemState & ODS_DISABLED) != 0;
-		bool hot      = (dis->itemState & ODS_HOTLIGHT) != 0;
 
-		// Flat button background.
-		COLORREF bg;
-		if (disabled)     bg = RGB(50, 50, 52);
-		else if (pressed) bg = RGB(55, 55, 60);
-		else if (hot)     bg = RGB(52, 52, 56);
-		else              bg = RGB(45, 45, 48);
-
-		HBRUSH fillBrush = CreateSolidBrush(bg);
-		FillRect(hdc, &dis->rcItem, fillBrush);
-		DeleteObject(fillBrush);
-
-		// Icon or text fallback.
+		// No button background — draw the icon directly on the window background.
 		ButtonDef const& btn = buttons_[i];
 		if (btn.iconW > 0 && btn.iconPixels.GetNumElements() > 0)
 			DrawIcon(hdc, btn, dis, disabled);
-		else
-		{
-			tArray<char16_t> w = ToWide(btn.label);
-			SetBkMode(hdc, TRANSPARENT);
-			SetTextColor(hdc, disabled ? RGB(100,100,100) : RGB(200,200,200));
-			DrawTextW(hdc, reinterpret_cast<LPCWSTR>(w.GetElements()), -1,
-				&dis->rcItem, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
-		}
 
 		return true;
 	}
