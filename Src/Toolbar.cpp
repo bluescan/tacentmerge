@@ -50,14 +50,16 @@ Toolbar::Toolbar(WinHwnd parent, WinHInstance hInst, int iconSize, int btnSize)
 	EnsureCacheDir();
 }
 
+
 Toolbar::~Toolbar()
 {
 	for (int i = 0; i < buttons_.GetNumElements(); i++)
 	{
-		if (buttons_[i].hwnd) DestroyWindow(buttons_[i].hwnd);
+		if (buttons_[i].hWnd) DestroyWindow(buttons_[i].hWnd);
 		DeleteIcon(buttons_[i]);
 	}
 }
+
 
 void Toolbar::AddButton(int id, tString const& label, tString const& svgFile)
 {
@@ -68,13 +70,14 @@ void Toolbar::AddButton(int id, tString const& label, tString const& svgFile)
 	buttons_.Append(btn);
 }
 
+
 void Toolbar::Build()
 {
 	for (int i = 0; i < buttons_.GetNumElements(); i++)
 	{
-		if (buttons_[i].hwnd) continue;
+		if (buttons_[i].hWnd) continue;
 		tArray<char16_t> w = ToWide(buttons_[i].label);
-		buttons_[i].hwnd = CreateWindowExW(
+		buttons_[i].hWnd = CreateWindowExW(
 			0, reinterpret_cast<LPCWSTR>(L"BUTTON"),
 			reinterpret_cast<LPCWSTR>(w.GetElements()),
 			WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_OWNERDRAW,
@@ -87,16 +90,18 @@ void Toolbar::Build()
 	Layout();
 }
 
+
 void Toolbar::Layout()
 {
-	int x = pad_, y = pad_;
+	int x = padding_, y = padding_;
 	for (int i = 0; i < buttons_.GetNumElements(); i++)
 	{
-		if (!buttons_[i].hwnd) continue;
-		MoveWindow(buttons_[i].hwnd, x, y, btnSize_, btnSize_, TRUE);
+		if (!buttons_[i].hWnd) continue;
+		MoveWindow(buttons_[i].hWnd, x, y, btnSize_, btnSize_, TRUE);
 		x += btnSize_ + 2;
 	}
 }
+
 
 void Toolbar::SetIconColor(tColour4b color)
 {
@@ -104,11 +109,13 @@ void Toolbar::SetIconColor(tColour4b color)
 	Invalidate();
 }
 
+
 void Toolbar::Invalidate()
 {
 	for (int i = 0; i < buttons_.GetNumElements(); i++)
-		if (buttons_[i].hwnd) InvalidateRect(buttons_[i].hwnd, nullptr, TRUE);
+		if (buttons_[i].hWnd) InvalidateRect(buttons_[i].hWnd, nullptr, TRUE);
 }
+
 
 void Toolbar::DeleteIcon(ButtonDef& btn)
 {
@@ -153,6 +160,7 @@ void Toolbar::LoadIcon(ButtonDef& btn)
 	btn.iconW = w; btn.iconH = h; btn.iconPixels = pixels;
 }
 
+
 tString Toolbar::CacheFilePath(int w, int h, tString const& svgName)
 {
 	tuint256 hash = tHash::HashIV256;
@@ -165,11 +173,14 @@ tString Toolbar::CacheFilePath(int w, int h, tString const& svgName)
 	return tGetProgramDir() + "Cache/" + hex + ".bin";
 }
 
+
 void Toolbar::EnsureCacheDir()
 {
 	tString dir = tGetProgramDir() + "Cache/";
 	if (!tDirExists(dir)) tCreateDir(dir);
 }
+
+
 bool Toolbar::TryLoadFromCache(tString const& path, int& w, int& h, tArray<uint8>& pixels) const
 {
 	if (!tFileExists(path)) return false;
@@ -216,6 +227,7 @@ bool Toolbar::TryLoadFromCache(tString const& path, int& w, int& h, tArray<uint8
 	return true;
 }
 
+
 bool Toolbar::SaveToCache(tString const& path, int w, int h, tArray<uint8> const& pixels) const
 {
 	tChunkWriter writer;
@@ -237,11 +249,12 @@ bool Toolbar::SaveToCache(tString const& path, int w, int h, tArray<uint8> const
 	return true;
 }
 
+
 bool Toolbar::OnDrawItem(LPDRAWITEMSTRUCT dis)
 {
 	for (int i = 0; i < buttons_.GetNumElements(); i++)
 	{
-		if (dis->hwndItem != buttons_[i].hwnd) continue;
+		if (dis->hwndItem != buttons_[i].hWnd) continue;
 
 		HDC hdc = dis->hDC;
 		bool pressed  = (dis->itemState & ODS_SELECTED) != 0;
@@ -272,22 +285,11 @@ bool Toolbar::OnDrawItem(LPDRAWITEMSTRUCT dis)
 				&dis->rcItem, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
 		}
 
-		// 1 px border.
-		COLORREF bc = disabled ? RGB(58,58,60) : RGB(80,80,84);
-		HBRUSH bb = CreateSolidBrush(bc);
-		RECT rc = dis->rcItem;
-		RECT top    = { rc.left, rc.top, rc.right, rc.top + 1 };
-		RECT bottom = { rc.left, rc.bottom-1, rc.right, rc.bottom };
-		RECT left   = { rc.left, rc.top, rc.left+1, rc.bottom };
-		RECT right  = { rc.right-1, rc.top, rc.right, rc.bottom };
-		FillRect(hdc, &top, bb);   FillRect(hdc, &bottom, bb);
-		FillRect(hdc, &left, bb);  FillRect(hdc, &right, bb);
-		DeleteObject(bb);
-
 		return true;
 	}
 	return false;
 }
+
 
 void Toolbar::DrawIcon(HDC hdc, ButtonDef const& btn, LPDRAWITEMSTRUCT dis, bool disabled) const
 {
