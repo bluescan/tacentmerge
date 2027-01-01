@@ -223,7 +223,7 @@ bool App::Launch(AppConfig const& cfg)
 void App::BuildButtons()
 {
 	// Icon-only toolbar (T20).
-	toolbar_ = new Toolbar(hwnd_, hInst_, 16, 28);
+	toolbar_ = new Toolbar(hwnd_, hInst_, 48, 84);
 	toolbar_->AddButton(IDB_NEXTDIFF,     "Next diff",     "NextDiff.svg");
 	toolbar_->AddButton(IDB_PREVDIFF,     "Prev diff",     "PrevDiff.svg");
 	toolbar_->AddButton(IDB_NEXTCONFLICT, "Next conflict", "NextConflict.svg");
