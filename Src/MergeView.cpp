@@ -71,6 +71,13 @@ MergeView::~MergeView()
 }
 
 
+void MergeView::SetTopMargin(int h)
+{
+	topMargin_ = h;
+	OnSize();
+}
+
+
 void MergeView::BuildPanels()
 {
 	auto CreatePanel = [this](MvPanelState* P, tString const& path, tString const& text, bool readOnly, bool makeSb = true)
@@ -360,7 +367,8 @@ void MergeView::OnSize()
 	GetClientRect(parent_, &rc);
 	int W = rc.right;
 	int H = rc.bottom;
-	if (W < 40 || H < 40) return;
+	int topY = topMargin_;
+	if (W < 40 || H < 40 + topY) return;
 
 	// The ordered list of visible panels for the current layout. In the 3-way
 	// view the middle is the common base, or the editable result when the result
@@ -426,7 +434,7 @@ void MergeView::OnSize()
 	if (cellW < 60) cellW = 60;
 	int titleH = 34;
 	int statusH = 34;
-	int editorH = H - titleH - statusH;
+	int editorH = H - topY - titleH - statusH;
 	if (editorH < 20) editorH = 20;
 
 	int x = (nPanels >= 2) ? stripW : 0;
@@ -440,8 +448,8 @@ void MergeView::OnSize()
 		int editorW = w; // scrollbar is now outside the panel cell
 		if (editorW < 20) editorW = 20;
 		MvPanelState* P = State(panels[i]);
-		if (h) SetWindowPos(h, nullptr, x, titleH, editorW, editorH, SWP_NOZORDER);
-		if (P->titleBar) SetWindowPos(P->titleBar, nullptr, x, 0, w, titleH, SWP_NOZORDER);
+		if (h) SetWindowPos(h, nullptr, x, topY + titleH, editorW, editorH, SWP_NOZORDER);
+		if (P->titleBar) SetWindowPos(P->titleBar, nullptr, x, topY, w, titleH, SWP_NOZORDER);
 		int sbHalf = w / 2;
 		if (P->statusBarL) SetWindowPos(P->statusBarL, nullptr, x, H - statusH, sbHalf, statusH, SWP_NOZORDER);
 		if (P->statusBarR) SetWindowPos(P->statusBarR, nullptr, x + sbHalf, H - statusH, w - sbHalf, statusH, SWP_NOZORDER);
@@ -450,7 +458,7 @@ void MergeView::OnSize()
 		// Place the change-map strip after this panel (before the next).
 		if (i < nPanels - 1 && P->cm)
 		{
-			SetWindowPos(P->cm, nullptr, x, titleH, cmW, H - titleH - statusH, SWP_NOZORDER);
+			SetWindowPos(P->cm, nullptr, x, topY + titleH, cmW, H - topY - titleH - statusH, SWP_NOZORDER);
 			ShowWindow(P->cm, SW_SHOWNOACTIVATE);
 		}
 		else if (P->cm)
@@ -465,10 +473,10 @@ void MergeView::OnSize()
 	{
 		WinHwnd leftSb = SbFor(panels[0]);
 		if (leftSb)
-			SetWindowPos(leftSb, nullptr, 0, titleH, stripW, H - titleH - statusH, SWP_NOZORDER);
+			SetWindowPos(leftSb, nullptr, 0, topY + titleH, stripW, H - topY - titleH - statusH, SWP_NOZORDER);
 		WinHwnd rightSb = SbFor(panels[nPanels - 1]);
 		if (rightSb)
-			SetWindowPos(rightSb, nullptr, W - stripW, titleH, stripW, H - titleH - statusH, SWP_NOZORDER);
+			SetWindowPos(rightSb, nullptr, W - stripW, topY + titleH, stripW, H - topY - titleH - statusH, SWP_NOZORDER);
 		// Hide scrollbars of panels that are NOT the first or last (e.g. middle in 3-way).
 		for (int i = 1; i < nPanels - 1; i++)
 		{
@@ -912,14 +920,14 @@ void MergeView::PaintBars(HDC hdc)
 		MvPanelState* P = State(panels[i]);
 
 		// Title bar background + text.
-		WinRect titleRc = { x, 0, x + w, titleH };
+		WinRect titleRc = { x, topMargin_, x + w, topMargin_ + titleH };
 		FillRect(hdc, &titleRc, barBrush);
 		tString baseName = tSystem::tGetFileBaseName(P->path);
 		int nWide = baseName.GetUTF16(nullptr);
 		tArray<char16_t> wName;
 		wName.ResizeTo(nWide);
 		if (nWide > 0) baseName.GetUTF16(wName.GetElements());
-		WinRect textRc = { x + 4, 5, x + w - 4, titleH };
+		WinRect textRc = { x + 4, topMargin_ + 5, x + w - 4, topMargin_ + titleH };
 		DrawTextW(hdc, reinterpret_cast<LPCWSTR>(wName.GetElements()), -1, &textRc, DT_VCENTER | DT_CENTER | DT_SINGLELINE | DT_NOPREFIX);
 
 		// Status bar background + left text.

@@ -48,6 +48,7 @@ public:
 
 	WinHwnd Parent() const { return parent_; }
 	void SetTheme(Theme::Mode theme);
+	void SetTopMargin(int h);
 	Theme::Mode ThemeMode() const { return themeMode_; }
 	void OnSize();
 	void OnNotify(WinHwnd from, int code);
@@ -99,6 +100,7 @@ private:
 	tString fontName_;
 	Theme::Mode themeMode_ = Theme::Dark;
 	tString textRemote_, textCommon_, textLocal_; // Original input texts.
+	int topMargin_ = 0;
 	int mode_ = 0;
 	bool resultPanel_ = false;
 

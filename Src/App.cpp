@@ -1,4 +1,4 @@
-#include "App.h"
+﻿#include "App.h"
 #include "Version.cmake.h"
 #include <windows.h>
 #include <Scintilla.h>
@@ -35,11 +35,10 @@ namespace
 											 flags);
 	}
 
-	// Cached solid brushes used to paint the flat toolbar buttons. Created once
-	// per theme (and never destroyed) and returned from WM_CTLCOLORBTN, which
-	// lets a standard BS_PUSHBUTTON adopt a theme-matched face + label colour
-	// that the default light visual style would otherwise force.
-	HBRUSH ButtonBrush(bool dark)
+	// Cached solid brushes for panel title/status bars (returned from
+	// WM_CTLCOLORSTATIC).  The toolbar buttons are BS_OWNERDRAW and paint
+	// their own background, so they do not need a brush from the parent.
+	HBRUSH SolidBrush(bool dark)
 	{
 		static HBRUSH darkBrush  = CreateSolidBrush(RGB(30,  30,  30));
 		static HBRUSH lightBrush = CreateSolidBrush(RGB(240, 240, 240));
@@ -55,6 +54,7 @@ App::App(WinHInstance hInstance) : hInst_(hInstance) {}
 App::~App()
 {
 	// delete nullptr is a guaranteed no-op, so no null check is needed.
+	delete toolbar_;
 	delete view_;
 }
 
@@ -112,9 +112,15 @@ LRESULT CALLBACK App::WndProc(WinHwnd hwnd, UINT msg, WinWParam w, WinLParam l)
 			int code = int(HIWORD(w));
 			if (code == BN_CLICKED)
 			{
-				if (id == App::IDB_AUTOMERGE) app->DoAutoMerge();
-				else if (id == App::IDB_FLIP) app->DoFlip();
-				else if (id == App::IDB_COMMIT) app->Commit();
+				if (id == App::IDB_AUTOMERGE)       app->DoAutoMerge();
+				else if (id == App::IDB_FLIP)        app->DoFlip();
+				else if (id == App::IDB_COMMIT)      app->Commit();
+				else if (id == App::IDB_APPLYMERGE)  app->DoAutoMerge();
+				else if (id == App::IDB_SETTINGS)    app->ShowSettings();
+				else if (id == App::IDB_HELP)        app->ShowHelp();
+				else if (id == App::IDB_INFO)        app->ShowAbout();
+				// Navigation (NextDiff, PrevDiff, NextConflict, PrevConflict)
+				// will be wired to MergeView scrolling in a future task.
 				return 0;
 			}
 			switch (id)
@@ -143,52 +149,26 @@ LRESULT CALLBACK App::WndProc(WinHwnd hwnd, UINT msg, WinWParam w, WinLParam l)
 			return 0;
 		}
 
-		case WM_CTLCOLORBTN:
+		case WM_DRAWITEM:
 		{
-			// Sent by the parent (this window) before a push button is drawn.
-			// Returning a theme-matched brush + text colour recolors the button
-			// face and label so the toolbar buttons follow the current theme.
-			HDC hdc = reinterpret_cast<HDC>(w);
-			bool dark = (app && app->themeMode_ == Theme::Dark);
-			SetBkColor(hdc, dark ? RGB(30, 30, 30)  : RGB(240, 240, 240));
-			SetTextColor(hdc, dark ? RGB(220, 220, 220) : RGB(30, 30, 30));
-			return (LRESULT)ButtonBrush(dark);
+			if (app && app->toolbar_)
+			{
+				LPDRAWITEMSTRUCT dis = reinterpret_cast<LPDRAWITEMSTRUCT>(l);
+				if (app->toolbar_->OnDrawItem(dis))
+					return 1;
+			}
+			break;
 		}
 
-
-	
-	
-case WM_CTLCOLORSTATIC:
-	
-	
-{
-	
-	
-	
-// Colour the per-panel title bars (0xB000+) and status bars (0xB100+).
-	
-	
-	
-HDC hdc = reinterpret_cast<HDC>(w);
-	
-	
-	
-bool dark = (app && app->themeMode_ == Theme::Dark);
-	
-	
-	
-SetBkColor(hdc, dark ? RGB(45, 45, 48) : RGB(240, 240, 240));
-	
-	
-	
-SetTextColor(hdc, dark ? RGB(220, 220, 220) : RGB(30, 30, 30));
-	
-	
-	
-return (LRESULT)ButtonBrush(dark);
-	
-	
-}
+		case WM_CTLCOLORSTATIC:
+		{
+			// Colour the per-panel title bars and status bars.
+			HDC hdc = reinterpret_cast<HDC>(w);
+			bool dark = (app && app->themeMode_ == Theme::Dark);
+			SetBkColor(hdc, dark ? RGB(45, 45, 48) : RGB(240, 240, 240));
+			SetTextColor(hdc, dark ? RGB(220, 220, 220) : RGB(30, 30, 30));
+			return (LRESULT)SolidBrush(dark);
+		}
 
 		case WM_CLOSE:
 			if (app && app->ConfirmUnsaved()) DestroyWindow(hwnd);
@@ -255,6 +235,7 @@ bool App::Launch(AppConfig const& cfg)
 	Theme::ApplyWindowTheme(hwnd_, dark);
 	initialResult_ = view_->HasResult() ? view_->ResultText() : tString();
 	SetWindowTextW(hwnd_, L"TacentMerge");
+	view_->SetTopMargin(44);
 	view_->OnSize();
 	if (view_) view_->RefreshStrips();
 	if (view_) view_->RefreshChangeMaps();
@@ -302,30 +283,39 @@ void App::BuildMenu()
 
 void App::BuildButtons()
 {
-	int x = 8, y = 8, w = 160, h = 28;
+	// Icon-only toolbar (T20).
+	toolbar_ = new Toolbar(hwnd_, hInst_, 16, 28);
+	toolbar_->AddButton(IDB_NEXTDIFF,     "Next diff",     "NextDiff.svg");
+	toolbar_->AddButton(IDB_PREVDIFF,     "Prev diff",     "PrevDiff.svg");
+	toolbar_->AddButton(IDB_NEXTCONFLICT, "Next conflict", "NextConflict.svg");
+	toolbar_->AddButton(IDB_PREVCONFLICT, "Prev conflict", "PrevConflict.svg");
+	toolbar_->AddButton(IDB_APPLYMERGE,   "Apply merge",   "ApplyMerge.svg");
+	toolbar_->AddButton(IDB_SETTINGS,     "Settings",      "Settings.svg");
+	toolbar_->AddButton(IDB_HELP,         "Help",          "Help.svg");
+	toolbar_->AddButton(IDB_INFO,         "Info",          "Info.svg");
+	toolbar_->Build();
 
-	auto MkBtn = [this, &x, &y, &w, &h](int id, tString const& label) -> WinHwnd
+	// Theme-aware icon tint.
+	tColour4b iconColor = (themeMode_ == Theme::Dark)
+		? tColour4b(200, 200, 200, 255)
+		: tColour4b(40,  40,  40,  255);
+	toolbar_->SetIconColor(iconColor);
+
+	// The flip button (3-way + result panel) stays as a push button for now.
+	if (cfg_.mode == 3 && cfg_.resultPanel)
 	{
-		tArray<char16_t> t = ToWide(label);
-		WinHwnd b = CreateWindowExW(
+		int x = 8, y = 40, w = 160, h = 28;
+		tArray<char16_t> t = ToWide("Show result");
+		btnFlip_ = CreateWindowExW(
 			0,
 			reinterpret_cast<LPCWSTR>(L"BUTTON"),
 			reinterpret_cast<LPCWSTR>(t.GetElements()),
 			WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
 			x, y, w, h,
 			hwnd_,
-			reinterpret_cast<HMENU>(static_cast<WinIntPtr>(id)),
+			reinterpret_cast<HMENU>(static_cast<WinIntPtr>(IDB_FLIP)),
 			hInst_,
 			nullptr);
-		x += w + 8;
-		return b;
-	};
-
-	// Auto-merge and commit buttons deferred to proper toolbar (T20).
-	// Only the flip button is kept for 3-way.
-	if (cfg_.mode == 3 && cfg_.resultPanel)
-	{
-		btnFlip_ = MkBtn(IDB_FLIP, "Show result");
 	}
 
 	RefreshUi();
@@ -345,6 +335,15 @@ void App::SetTheme(Theme::Mode mode)
 
 	// Re-style every editor panel and repaint the diff strips.
 	if (view_) view_->SetTheme(mode);
+
+	// Update the toolbar icon tint colour.
+	if (toolbar_)
+	{
+		tColour4b c = (mode == Theme::Dark)
+			? tColour4b(200, 200, 200, 255)
+			: tColour4b(40,  40,  40,  255);
+		toolbar_->SetIconColor(c);
+	}
 
 	// Match the OS chrome (title bar, menu bar and panel scrollbars) to the theme.
 	if (hwnd_)
@@ -491,6 +490,12 @@ void App::ShowHelp()
 		"--outputresult file). The original inputs are never modified unless\n"
 		"they are the fileLocal target.";
 	MsgBox(hwnd_, t, "TacentMerge Help", MB_ICONINFORMATION);
+}
+
+void App::ShowSettings()
+{
+	// Stub: settings dialog not yet implemented.
+	MsgBox(hwnd_, "Settings dialog not yet implemented.", "Settings", MB_ICONINFORMATION);
 }
 
 void App::Run()
