@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<svg width="100%" height="100%" viewBox="0 0 512 512" version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xml:space="preserve" xmlns:serif="http://www.serif.com/" style="fill-rule:evenodd;clip-rule:evenodd;stroke-linejoin:round;stroke-miterlimit:2;">
+    <path d="M256,56C145.72,56 56,145.72 56,256C56,366.28 145.72,456 256,456C366.28,456 456,366.28 456,256C456,145.72 366.28,56 256,56M256,138C270.263,138 282,149.737 282,164C282,178.263 270.263,190 256,190C241.737,190 230,178.263 230,164C230,149.737 241.737,138 256,138M304,364L216,364C207.223,364 200,356.777 200,348C200,339.223 207.223,332 216,332L244,332L244,244L228,244C219.223,244 212,236.777 212,228C212,219.223 219.223,212 228,212L260,212C268.777,212 276,219.223 276,228L276,332L304,332C312.777,332 320,339.223 320,348C320,356.777 312.777,364 304,364" style="fill:white;fill-rule:nonzero;stroke:white;stroke-width:1px;"/>
+</svg>
