@@ -73,6 +73,8 @@ add_executable(
 	Src/TacentMerge.cpp
 	Src/Theme.cpp
 	Src/Theme.h
+	Src/Toolbar.cpp
+	Src/Toolbar.h
 	Src/Version.cmake.h
 	Src/Version.cpp
 )
@@ -146,7 +148,7 @@ endif()
 target_link_libraries(
 	${PROJECT_NAME}
 	PRIVATE
-		Foundation Math System
+		Foundation Math System Image
 		Scintilla Lexilla
 
 		$<$<PLATFORM_ID:Windows>:user32.lib>
