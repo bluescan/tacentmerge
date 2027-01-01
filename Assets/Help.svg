@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<svg width="100%" height="100%" viewBox="0 0 512 512" version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xml:space="preserve" xmlns:serif="http://www.serif.com/" style="fill-rule:evenodd;clip-rule:evenodd;stroke-linecap:round;stroke-miterlimit:10;">
+    <path d="M200,202.29C200,202.29 200.84,184.79 219.57,169.72C230.68,160.77 244,158.18 256,158C266.93,157.86 276.69,159.67 282.53,162.45C292.53,167.21 312,178.83 312,203.54C312,229.54 295,241.35 275.63,254.34C256.26,267.33 251,281.43 251,296" style="fill:none;fill-rule:nonzero;stroke:rgb(245,245,245);stroke-width:28px;"/>
+    <circle cx="250" cy="348" r="20" style="fill:rgb(245,245,245);stroke:rgb(245,245,245);stroke-width:1px;stroke-linecap:butt;stroke-linejoin:round;stroke-miterlimit:2;"/>
+    <g transform="matrix(1.08073,0,0,1.08073,-20.6667,-16.7071)">
+        <path d="M256,64C150,64 64,150 64,256C64,362 150,448 256,448C362,448 448,362 448,256C448,150 362,64 256,64Z" style="fill:none;fill-rule:nonzero;stroke:rgb(245,245,245);stroke-width:26.85px;stroke-linecap:butt;"/>
+    </g>
+</svg>
