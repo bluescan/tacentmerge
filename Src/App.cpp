@@ -261,8 +261,8 @@ void App::BuildButtons()
 
 	// Theme-aware icon tint.
 	tColour4b iconColor = (themeMode_ == Theme::Dark)
-		? tColour4b(200, 200, 200, 255)
-		: tColour4b(40,  40,  40,  255);
+		? tColour4b(170, 170, 170, 255)
+		: tColour4b(30,  30,  30,  255);
 	toolbar_->SetIconColor(iconColor);
 	toolbar_->SetBgColor((themeMode_ == Theme::Dark) ? RGB(30, 30, 30) : RGB(240, 240, 240));
 
@@ -305,8 +305,8 @@ void App::SetTheme(Theme::Mode mode)
 	if (toolbar_)
 	{
 		tColour4b c = (mode == Theme::Dark)
-			? tColour4b(200, 200, 200, 255)
-			: tColour4b(40,  40,  40,  255);
+			? tColour4b(170, 170, 170, 255)
+			: tColour4b(30,  30,  30,  255);
 		toolbar_->SetIconColor(c);
 		toolbar_->SetBgColor((mode == Theme::Dark) ? RGB(30, 30, 30) : RGB(240, 240, 240));
 	}
