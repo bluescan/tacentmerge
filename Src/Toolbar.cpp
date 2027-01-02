@@ -42,6 +42,24 @@ namespace
 			static_cast<uint8>(c.G / 3),
 			static_cast<uint8>(c.B / 3), c.A);
 	}
+	
+	COLORREF LightenBg(COLORREF c)
+	{
+		uint8 r = GetRValue(c), g = GetGValue(c), b = GetBValue(c);
+		// If dark bg, lighten; if light bg, darken slightly.
+		if (r < 128)
+			return RGB(min(255, r + 25), min(255, g + 25), min(255, b + 25));
+		else
+			return RGB(max(0, r - 20), max(0, g - 20), max(0, b - 20));
+	}
+	
+	tColour4b BrightenIcon(tColour4b c)
+	{
+		if (c.R > 128)
+			return tColour4b(min(255, (int)c.R + 40), min(255, (int)c.G + 40), min(255, (int)c.B + 40), (int)c.A);
+		else
+			return tColour4b(max(0, (int)c.R - 15), max(0, (int)c.G - 15), max(0, (int)c.B - 15), (int)c.A);
+	}
 }
 
 Toolbar::Toolbar(WinHwnd parent, WinHInstance hInst, int iconSize, int btnSize)
@@ -133,7 +151,16 @@ void Toolbar::UpdateTooltip()
 		if (PtInRect(&rc, pt)) { overBtn = i; break; }
 	}
 
-	if (overBtn == tipButtonIdx_)
+		// Update hover state and invalidate if changed.
+	if (overBtn != hoverIdx_)
+	{
+		int prev = hoverIdx_;
+		hoverIdx_ = overBtn;
+		if (prev >= 0 && buttons_[prev].hWnd) InvalidateRect(buttons_[prev].hWnd, nullptr, TRUE);
+		if (overBtn >= 0 && buttons_[overBtn].hWnd) InvalidateRect(buttons_[overBtn].hWnd, nullptr, TRUE);
+	}
+	
+if (overBtn == tipButtonIdx_)
 	{
 		tipTicks_++;
 	}
@@ -485,16 +512,21 @@ bool Toolbar::OnDrawItem(LPDRAWITEMSTRUCT dis)
 
 		HDC hdc = dis->hDC;
 		bool disabled = (dis->itemState & ODS_DISABLED) != 0;
+		bool hovered = (i == hoverIdx_);
 
 		// Fill with the toolbar background colour (matches window).
-		HBRUSH fillBrush = CreateSolidBrush(bgColor_);
+		COLORREF fillCol = hovered ? LightenBg(bgColor_) : bgColor_;
+		HBRUSH fillBrush = CreateSolidBrush(fillCol);
 		FillRect(hdc, &dis->rcItem, fillBrush);
 		DeleteObject(fillBrush);
 
 		// Draw the icon centred.
 		ButtonDef const& btn = buttons_[i];
 		if (btn.iconW > 0 && btn.iconPixels.GetNumElements() > 0)
-			DrawIcon(hdc, btn, dis, disabled);
+		{
+			tColour4b iconTint = hovered ? BrightenIcon(iconColor_) : iconColor_;
+			DrawIcon(hdc, btn, dis, disabled, iconTint);
+			}
 
 		return true;
 	}
@@ -502,15 +534,15 @@ bool Toolbar::OnDrawItem(LPDRAWITEMSTRUCT dis)
 }
 
 
-void Toolbar::DrawIcon(HDC hdc, ButtonDef const& btn, LPDRAWITEMSTRUCT dis, bool disabled) const
+void Toolbar::DrawIcon(HDC hdc, ButtonDef const& btn, LPDRAWITEMSTRUCT dis, bool disabled, tColour4b tint) const
 {
 	int w = btn.iconW, h = btn.iconH;
 	int numPixels = w * h;
 	if (numPixels <= 0 || btn.iconPixels.GetNumElements() < numPixels * 4) return;
 
 	uint8 br = GetRValue(bgColor_), bgg = GetGValue(bgColor_), bgb = GetBValue(bgColor_);
-	tColour4b tint = disabled ? DimColor(iconColor_) : iconColor_;
-	uint8 tr = tint.R, tg = tint.G, tb = tint.B;
+	tColour4b effectiveTint = disabled ? DimColor(tint) : tint;
+	uint8 tr = effectiveTint.R, tg = effectiveTint.G, tb = effectiveTint.B;
 
 	// Software alpha blend: where a==0 use bg; where a>0 blend tint over bg.
 	// Source is bottom-up; output is top-down. Result is fully opaque (a=255).

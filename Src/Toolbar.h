@@ -62,7 +62,7 @@ public:
 private:
 	void LoadIcon(ButtonDef& btn);
 	void DeleteIcon(ButtonDef& btn);
-	void DrawIcon(HDC hdc, ButtonDef const& btn, LPDRAWITEMSTRUCT dis, bool disabled) const;
+	void DrawIcon(HDC hdc, ButtonDef const& btn, LPDRAWITEMSTRUCT dis, bool disabled, tColour4b tint) const;
 
 	static tString CacheFilePath(int w, int h, tString const& svgName);
 	static void EnsureCacheDir();
@@ -83,5 +83,6 @@ private:
 	int tipButtonIdx_ = -1;
 	unsigned tipTicks_ = 0;
 	WinHFont tipFont_ = nullptr;
+	int hoverIdx_ = -1;
 	unsigned int tipClass_ = 0;
 };
