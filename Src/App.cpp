@@ -80,6 +80,7 @@ LRESULT CALLBACK App::WndProc(WinHwnd hwnd, UINT msg, WinWParam w, WinLParam l)
 		}
 		case WM_SIZE:
 			if (app && app->view_) app->view_->OnSize();
+			if (app && app->toolbar_) app->toolbar_->Layout();
 			return 0;
 
 		case WM_PAINT:

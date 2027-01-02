@@ -93,12 +93,32 @@ void Toolbar::Build()
 
 void Toolbar::Layout()
 {
-	int x = padding_, y = padding_;
-	for (int i = 0; i < buttons_.GetNumElements(); i++)
+	int spacing = 8;
+	int y = padding_;
+	int n = buttons_.GetNumElements();
+	
+	// Right-align the last 3 buttons (Settings, Help, Info).
+	int rightCount = (n >= 3) ? 3 : 0;
+	int leftCount = n - rightCount;
+	
+	// Left group: start from the left edge.
+	int x = padding_;
+	for (int i = 0; i < leftCount; i++)
 	{
 		if (!buttons_[i].hWnd) continue;
 		MoveWindow(buttons_[i].hWnd, x, y, btnSize_, btnSize_, TRUE);
-		x += btnSize_ + 2;
+		x += btnSize_ + spacing;
+	}
+	
+	// Right group: start from the right edge of the parent.
+	RECT prc;
+	GetClientRect(parent_, &prc);
+	int rightX = prc.right - padding_ - (rightCount * btnSize_ + (rightCount - 1) * spacing);
+	for (int i = leftCount; i < n; i++)
+	{
+		if (!buttons_[i].hWnd) continue;
+		MoveWindow(buttons_[i].hWnd, rightX, y, btnSize_, btnSize_, TRUE);
+		rightX += btnSize_ + spacing;
 	}
 }
 
