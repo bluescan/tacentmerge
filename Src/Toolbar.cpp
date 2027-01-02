@@ -88,6 +88,26 @@ void Toolbar::Build()
 		LoadIcon(buttons_[i]);
 	}
 	
+	// Create tooltip control (raw Win32, no commctrl.h types needed).
+	hTooltip_ = CreateWindowExW(
+		0, L"tooltips_class32", nullptr,
+		0, 0, 0, 0, 0,
+		parent_, nullptr, hInst_, nullptr);
+	if (hTooltip_)
+	{
+		for (int i = 0; i < buttons_.GetNumElements(); i++)
+		{
+			if (!buttons_[i].hWnd) continue;
+			tArray<char16_t> tip = ToWide(buttons_[i].label);
+			// TOOLTEXT layout: hwnd, uFlags, uId, lpszText, hinst, lParam
+			struct ToolText { HWND hwnd; UINT uFlags; UINT uId; LPWSTR lpszText; HINSTANCE hinst; ULONG_PTR lParam; };
+			ToolText tt {};
+			tt.hwnd = buttons_[i].hWnd;
+			tt.lpszText = reinterpret_cast<LPWSTR>(tip.GetElements());
+			SendMessageW(hTooltip_, WM_USER + 53, 0, reinterpret_cast<LPARAM>(&tt)); // TTM_ADDTOOL
+		}
+	}
+	
 	Layout();
 }
 

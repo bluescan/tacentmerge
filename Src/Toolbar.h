@@ -59,6 +59,7 @@ private:
 
 	WinHwnd parent_ = nullptr;
 	WinHInstance hInst_ = nullptr;
+	WinHwnd hTooltip_ = nullptr;
 	int iconSize_ = 48;
 	int btnSize_ = 64;
 	int padding_ = 8;
