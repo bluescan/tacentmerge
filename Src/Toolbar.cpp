@@ -89,6 +89,14 @@ void Toolbar::Build()
 	}
 	
 	// Create tooltip control (raw Win32, no commctrl.h types needed).
+	// Register common control classes first (tooltips_class32 etc).
+	HMODULE hCommCtrl = LoadLibraryW(L"comctl32.dll");
+	if (hCommCtrl)
+	{
+		typedef BOOL (WINAPI *InitCommonControlsFunc)(void);
+		auto pInit = reinterpret_cast<InitCommonControlsFunc>(GetProcAddress(hCommCtrl, "InitCommonControls"));
+		if (pInit) pInit();
+	}
 	hTooltip_ = CreateWindowExW(
 		0, L"tooltips_class32", nullptr,
 		0, 0, 0, 0, 0,
@@ -99,12 +107,14 @@ void Toolbar::Build()
 		{
 			if (!buttons_[i].hWnd) continue;
 			tArray<char16_t> tip = ToWide(buttons_[i].label);
+			LPWSTR tipStr = reinterpret_cast<LPWSTR>(tip.GetElements());
 			// TOOLTEXT layout: hwnd, uFlags, uId, lpszText, hinst, lParam
 			struct ToolText { HWND hwnd; UINT uFlags; UINT uId; LPWSTR lpszText; HINSTANCE hinst; ULONG_PTR lParam; };
 			ToolText tt {};
 			tt.hwnd = buttons_[i].hWnd;
-			tt.lpszText = reinterpret_cast<LPWSTR>(tip.GetElements());
 			SendMessageW(hTooltip_, WM_USER + 53, 0, reinterpret_cast<LPARAM>(&tt)); // TTM_ADDTOOL
+			// TTM_SETTOOLTIPTEXT copies the string into the tooltip's internal buffer.
+			SendMessageW(hTooltip_, WM_USER + 13, (WPARAM)buttons_[i].hWnd, (LPARAM)tipStr);
 		}
 	}
 	
