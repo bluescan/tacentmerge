@@ -48,6 +48,21 @@ Toolbar::Toolbar(WinHwnd parent, WinHInstance hInst, int iconSize, int btnSize)
 	: parent_(parent), hInst_(hInst), iconSize_(iconSize), btnSize_(btnSize)
 {
 	EnsureCacheDir();
+	// ~14pt tooltip font (negative = device units at 96 DPI).
+	LOGFONTW lf {};
+	lf.lfHeight  = -19;
+	lf.lfWeight  = FW_NORMAL;
+	wcsncpy_s(lf.lfFaceName, L"Segoe UI", _TRUNCATE);
+	tipFont_ = CreateFontIndirectW(&lf);
+	
+	// Register the custom tooltip window class.
+	WNDCLASSW wc {};
+	wc.lpfnWndProc   = &Toolbar::TipWndProc;
+	wc.hInstance     = hInst_;
+	wc.hCursor       = LoadCursorW(nullptr, IDC_ARROW);
+	wc.hbrBackground = nullptr;   // we paint everything in WM_PAINT
+	wc.lpszClassName = L"TMTooltip";
+	tipClass_ = RegisterClassW(&wc);
 }
 
 
@@ -58,6 +73,9 @@ Toolbar::~Toolbar()
 		if (buttons_[i].hWnd) DestroyWindow(buttons_[i].hWnd);
 		DeleteIcon(buttons_[i]);
 	}
+	if (hTipPopup_) DestroyWindow(hTipPopup_);
+	if (tipFont_)   DeleteObject(tipFont_);
+	if (tipClass_)  UnregisterClassW(L"TMTooltip", hInst_);
 }
 
 
@@ -98,7 +116,7 @@ void Toolbar::UpdateTooltip()
 	POINT pt {};
 	GetCursorPos(&pt);
 	ScreenToClient(parent_, &pt);
-	
+
 	// Find which button the cursor is over.
 	int overBtn = -1;
 	for (int i = 0; i < buttons_.GetNumElements(); i++)
@@ -114,7 +132,7 @@ void Toolbar::UpdateTooltip()
 		rc.right = br.x; rc.bottom = br.y;
 		if (PtInRect(&rc, pt)) { overBtn = i; break; }
 	}
-	
+
 	if (overBtn == tipButtonIdx_)
 	{
 		tipTicks_++;
@@ -125,29 +143,65 @@ void Toolbar::UpdateTooltip()
 		tipTicks_ = 0;
 		if (hTipPopup_) { DestroyWindow(hTipPopup_); hTipPopup_ = nullptr; }
 	}
-	
+
 	// Show tooltip after ~10 ticks (50ms each = 500ms hover).
 	if (overBtn >= 0 && tipTicks_ == 10 && !hTipPopup_)
 	{
 		ButtonDef const& btn = buttons_[overBtn];
 		tArray<char16_t> w = ToWide(btn.label);
-		hTipPopup_ = CreateWindowExW(
-			WS_EX_TOOLWINDOW | WS_EX_TOPMOST,
-			L"STATIC",
-			reinterpret_cast<LPCWSTR>(w.GetElements()),
-			WS_POPUP | SS_CENTER | SS_SIMPLE,
-			0, 0, 200, 24,
-			nullptr, nullptr, hInst_, nullptr);
-		if (hTipPopup_)
+
+		// Measure the text with the tooltip font.
+		int textW = 60, textH = 20;
+		if (tipFont_)
 		{
-			RECT rc {};
-			GetWindowRect(btn.hWnd, &rc);
-			int x = (rc.left + rc.right) / 2 - 100;
-			int y = rc.bottom + 4;
-			SetWindowPos(hTipPopup_, HWND_TOP, x, y, 200, 24, SWP_NOZORDER | SWP_SHOWWINDOW);
+			HDC hdc = GetDC(parent_);
+			HFONT oldFont = (HFONT)SelectObject(hdc, tipFont_);
+			SIZE sz {};
+			int len = (int)wcslen(reinterpret_cast<LPCWSTR>(w.GetElements()));
+			GetTextExtentPoint32W(hdc, reinterpret_cast<LPCWSTR>(w.GetElements()), len, &sz);
+			SelectObject(hdc, oldFont);
+			ReleaseDC(parent_, hdc);
+			textW = sz.cx;
+			textH = sz.cy;
 		}
+
+		// Generous padding so the dark bg obscures the toolbar background.
+		const int padH = 14;
+		const int padV = 8;
+		int tipW = textW + padH * 2;
+		int tipH = textH + padV * 2;
+
+		// Get button centre in parent client coords.
+		RECT btnRc {};
+		GetWindowRect(btn.hWnd, &btnRc);
+		POINT btnTL = { btnRc.left,  btnRc.top  };
+		POINT btnBR = { btnRc.right, btnRc.bottom };
+		MapWindowPoints(nullptr, parent_, &btnTL, 1);
+		MapWindowPoints(nullptr, parent_, &btnBR, 1);
+		int btnCX = (btnTL.x + btnBR.x) / 2;
+		int btnBottom = btnBR.y;
+
+		int x = btnCX - tipW / 2;
+		int y = btnBottom + 6;
+
+		// Clamp to client area.
+		RECT client {};
+		GetClientRect(parent_, &client);
+		if (x < 2) x = 2;
+		if (x + tipW > client.right - 2) x = client.right - tipW - 2;
+
+		// Create at the final position, visible from the start.
+		hTipPopup_ = CreateWindowExW(
+			0,
+			L"TMTooltip",
+			reinterpret_cast<LPCWSTR>(w.GetElements()),
+			WS_CHILD | WS_VISIBLE,
+			x, y, tipW, tipH,
+			parent_, nullptr, hInst_, nullptr);
+		if (hTipPopup_)
+			SendMessageW(hTipPopup_, WM_SETFONT, reinterpret_cast<WinWParam>(tipFont_), true);
 	}
-	
+
 	// Hide if no longer hovering.
 	if (overBtn < 0 && hTipPopup_)
 	{
@@ -155,8 +209,6 @@ void Toolbar::UpdateTooltip()
 		hTipPopup_ = nullptr;
 	}
 }
-
-
 void Toolbar::Layout()
 {
 	int spacing = 8;
@@ -185,6 +237,30 @@ void Toolbar::Layout()
 		if (!buttons_[i].hWnd) continue;
 		MoveWindow(buttons_[i].hWnd, rightX, y, btnSize_, btnSize_, TRUE);
 		rightX += btnSize_ + spacing;
+	}
+}
+
+
+int Toolbar::ButtonCenterX(int idx) const
+{
+	int spacing = 8;
+	int n = buttons_.GetNumElements();
+	int rightCount = (n >= 3) ? 3 : 0;
+	int leftCount = n - rightCount;
+	
+	if (idx < leftCount)
+	{
+		int x = padding_ + idx * (btnSize_ + spacing);
+		return x + btnSize_ / 2;
+	}
+	else
+	{
+		RECT prc;
+		GetClientRect(parent_, &prc);
+		int rightX = prc.right - padding_ - (rightCount * btnSize_ + (rightCount - 1) * spacing);
+		int j = idx - leftCount;
+		int x = rightX + j * (btnSize_ + spacing);
+		return x + btnSize_ / 2;
 	}
 }
 
@@ -271,6 +347,64 @@ void Toolbar::EnsureCacheDir()
 {
 	tString dir = tGetProgramDir() + "Cache/";
 	if (!tDirExists(dir)) tCreateDir(dir);
+}
+
+
+LRESULT CALLBACK Toolbar::TipWndProc(WinHwnd hwnd, UINT msg, WinWParam w, WinLParam l)
+{
+	switch (msg)
+	{
+		case WM_ERASEBKGND:
+			return 1;   // handled in WM_PAINT
+
+		case WM_SETFONT:
+			// Store the font for use in WM_PAINT.
+			SetWindowLongPtrW(hwnd, GWLP_USERDATA, static_cast<LONG_PTR>(w));
+			InvalidateRect(hwnd, nullptr, TRUE);
+			return 0;
+
+		case WM_PAINT:
+		{
+			PAINTSTRUCT ps;
+			HDC hdc = BeginPaint(hwnd, &ps);
+			RECT rc;
+			GetClientRect(hwnd, &rc);
+			int w_ = rc.right - rc.left;
+			int h_ = rc.bottom - rc.top;
+
+			// Dark background.
+			HBRUSH bg = CreateSolidBrush(RGB(40, 40, 40));
+			FillRect(hdc, &rc, bg);
+			DeleteObject(bg);
+
+			// 1px border.
+			HPEN pen = CreatePen(PS_SOLID, 1, RGB(90, 90, 90));
+			HGDIOBJ oldPen = SelectObject(hdc, pen);
+			HGDIOBJ oldBr  = SelectObject(hdc, GetStockObject(NULL_BRUSH));
+			Rectangle(hdc, 0, 0, w_, h_);
+			SelectObject(hdc, oldPen);
+			SelectObject(hdc, oldBr);
+			DeleteObject(pen);
+
+			// Centred text.
+			HFONT font = reinterpret_cast<HFONT>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+			HGDIOBJ oldFont = font ? SelectObject(hdc, font) : 0;
+			SetTextColor(hdc, RGB(220, 220, 220));
+			SetBkMode(hdc, TRANSPARENT);
+
+			int len = GetWindowTextLengthW(hwnd);
+			tArray<WCHAR> text(len + 1);
+			GetWindowTextW(hwnd, text.GetElements(), len + 1);
+			int fmt = DT_CENTER | DT_VCENTER | DT_SINGLELINE;
+			rc.bottom -= 4;   // nudge text up
+			DrawTextW(hdc, text.GetElements(), len, &rc, fmt);
+
+			if (oldFont) SelectObject(hdc, oldFont);
+			EndPaint(hwnd, &ps);
+			return 0;
+		}
+	}
+	return DefWindowProcW(hwnd, msg, w, l);
 }
 
 

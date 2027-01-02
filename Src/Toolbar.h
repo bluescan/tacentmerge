@@ -47,6 +47,15 @@ public:
 	// Call from the parent's WndProc on WM_TIMER (timer ID 99) for tooltip polling.
 	void UpdateTooltip();
 
+	// Returns the tooltip popup hwnd (for WM_CTLCOLORSTATIC handling).
+	WinHwnd TipPopup() const { return hTipPopup_; }
+	
+	// Centre-x of a button in parent client coords (calculated from layout).
+	int ButtonCenterX(int idx) const;
+	
+	// Custom-painted tooltip window procedure.
+	static LRESULT CALLBACK TipWndProc(WinHwnd hwnd, UINT msg, WinWParam w, WinLParam l);
+
 	int Count() const { return buttons_.GetNumElements(); }
 	ButtonDef const& At(int i) const { return buttons_[i]; }
 
@@ -73,4 +82,6 @@ private:
 	WinHwnd hTipPopup_ = nullptr;
 	int tipButtonIdx_ = -1;
 	unsigned tipTicks_ = 0;
+	WinHFont tipFont_ = nullptr;
+	unsigned int tipClass_ = 0;
 };
