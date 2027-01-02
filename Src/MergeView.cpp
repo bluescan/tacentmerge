@@ -698,26 +698,28 @@ void MergeView::RefreshChangeMaps()
 	// Determine the visible line range from the first active panel.
 	WinHwnd refPanel = remote_.hwnd ? remote_.hwnd : local_.hwnd;
 	if (!refPanel) return;
-	int visFirst = Editor::FirstVisibleLine(refPanel);
-	if (visFirst < 0) visFirst = 0;
 	int lineH = int(Editor::Send(refPanel, M::TextHeight, 0));
 	if (lineH < 1) lineH = 14;
 	WinRect rcRef;
 	GetClientRect(refPanel, &rcRef);
-	int visCount = (rcRef.bottom - rcRef.top) / lineH;
-	if (visCount < 1) visCount = 1;
-	int visLast = visFirst + visCount; // exclusive
+	int visHeight = rcRef.bottom - rcRef.top;
+	if (visHeight < 1) visHeight = 1;
 
 	// Map a line to its TOP edge as a fraction of the visible strip [0,1].
-	// The top edge of line N is at fraction (N - visFirst) / visCount.
-	// The bottom edge of line N is at fraction (N+1 - visFirst) / visCount.
+	// Uses pixel-accurate Y positions from Scintilla (PointYFromPosition)
+	// so that partially-visible lines at the top/bottom are handled correctly.
+	// Y is relative to the top of the visible area; negative = above, > visHeight = below.
 	auto fracTop = [&](int line) -> float
 	{
-		return (float)((line - visFirst) / (double)visCount);
+		int pos = int(Editor::Send(refPanel, M::PositionFromLine, line));
+		int y = int(Editor::Send(refPanel, M::PointYFromPosition, 0, pos));
+		return (float)y / (float)visHeight;
 	};
 	auto fracBot = [&](int line) -> float
 	{
-		return (float)((line + 1 - visFirst) / (double)visCount);
+		int pos = int(Editor::Send(refPanel, M::PositionFromLine, line));
+		int y = int(Editor::Send(refPanel, M::PointYFromPosition, 0, pos));
+		return (float)(y + lineH) / (float)visHeight;
 	};
 	// Clamp to [0,1] so partially-visible lines still render.
 	auto c01 = [](float f) -> float

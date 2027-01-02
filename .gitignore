@@ -14,6 +14,7 @@ build*/
 # Specific Files.
 .vscode/settings.json
 .vscode/c_cpp_properties.json
+build_output.txt
 
 # Filetypes to ignore everywhere.
 *.log

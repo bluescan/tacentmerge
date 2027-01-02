@@ -102,8 +102,8 @@ namespace ChangeMapStrip
 						int ly1 = ClampY((int)(s.leftBot * (double)H), H);
 						int ry0 = ClampY((int)(s.rightTop * (double)H), H);
 						int ry1 = ClampY((int)(s.rightBot * (double)H), H);
-						// Skip degenerate polygons (zero area).
-						if (ly0 == ly1 && ry0 == ry1) continue;
+						// Skip degenerate / near-zero polygons to avoid 1px slivers.
+						if ((ly1 - ly0) < 2 && (ry1 - ry0) < 2) continue;
 						POINT pts[4] = { {0, ly0}, {W, ry0}, {W, ry1}, {0, ly1} };
 						Polygon(memDC, pts, 4);
 					}
