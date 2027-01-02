@@ -1,4 +1,4 @@
-﻿#include "App.h"
+#include "App.h"
 #include "Version.cmake.h"
 #include <windows.h>
 
@@ -86,6 +86,14 @@ LRESULT CALLBACK App::WndProc(WinHwnd hwnd, UINT msg, WinWParam w, WinLParam l)
 			if (app && app->view_) app->view_->OnSize();
 			if (app && app->toolbar_) app->toolbar_->Layout();
 			return 0;
+
+		case WM_TIMER:
+			if (w == 99 && app && app->toolbar_)
+			{
+				app->toolbar_->UpdateTooltip();
+				return 0;
+			}
+			break;
 
 		case WM_PAINT:
 		{
@@ -210,6 +218,9 @@ bool App::Launch(AppConfig const& cfg)
 		SetClassLongPtrW(hwnd_, GCLP_HICON, reinterpret_cast<LONG_PTR>(hIcon));
 		SetClassLongPtrW(hwnd_, GCLP_HICONSM, reinterpret_cast<LONG_PTR>(hIconSm));
 	}
+
+	// Start tooltip polling timer (50ms).
+	SetTimer(hwnd_, 99, 50, nullptr);
 
 	view_ = new MergeView(hwnd_, cfg_.fontName, themeMode_,
 												cfg_.fileRemote, cfg_.textRemote,
@@ -383,11 +394,8 @@ void App::DoAutoMerge()
 	}
 	else
 	{
-		char num[24];
-		sprintf_s(num, sizeof(num), "%d", conflicts);
-		tString m = "Auto-merge complete with ";
-		m.Append(num);
-		m.Append(" conflict hunk(s). Resolve them in the middle panel, then commit.");
+		tString m;
+		tsPrintf(m, "Auto-merge complete with %d conflict hunk(s). Resolve them in the middle panel, then commit.", conflicts);
 		MsgBox(hwnd_, m, "Auto-merge", MB_ICONINFORMATION);
 	}
 	RefreshUi();
@@ -402,10 +410,8 @@ void App::DoFlip()
 
 void App::ShowAbout()
 {
-	char buf[32];
-	tString t = "TacentMerge ";
-	sprintf_s(buf, sizeof(buf), "%d.%d.%d", MergeVersion::Major, MergeVersion::Minor, MergeVersion::Revision);
-	t.Append(buf);
+	tString t;
+	tsPrintf(t, "TacentMerge %d.%d.%d", MergeVersion::Major, MergeVersion::Minor, MergeVersion::Revision);
 	t.Append("\n\nAn open-source 2- and 3-way merge utility.\nBuilt with Tacent, Scintilla and Lexilla.");
 	MsgBox(hwnd_, t, "About TacentMerge", MB_ICONINFORMATION);
 }

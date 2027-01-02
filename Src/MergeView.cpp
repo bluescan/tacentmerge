@@ -582,10 +582,8 @@ void MergeView::CollapsePanel(MvPanel p)
 			else
 			{
 				// This side's unique lines: one placeholder row.
-				char num[24];
-				sprintf_s(num, sizeof(num), "%d", cnt);
-				tString ph = "\xE2\x80\xA6 ";
-				ph.Append(num);
+				tString ph;
+				tsPrintf(ph, "\xE2\x80\xA6 %d", cnt);
 				for (int q = 0; q < cnt; q++)
 				{
 					s2d.Append(dispLine);
@@ -1057,9 +1055,7 @@ void MergeView::OnNotify(WinHwnd from, int code)
 			int caretPos = int(Editor::Send(from, M::GetCurrentPos));
 			int line = int(Editor::Send(from, M::LineFromPosition, caretPos)) + 1;
 			int col = int(Editor::Send(from, M::GetColumn, caretPos)) + 1;
-			char buf[64];
-			sprintf_s(buf, "Ln %d, Col %d", line, col);
-			SP->statusL = buf;
+			tsPrintf(SP->statusL, "Ln %d, Col %d", line, col);
 			WinRect rc;
 			GetClientRect(parent_, &rc);
 			WinRect statusRc = { 0, rc.bottom - 34, rc.right, rc.bottom };

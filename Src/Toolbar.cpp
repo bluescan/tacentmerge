@@ -88,37 +88,72 @@ void Toolbar::Build()
 		LoadIcon(buttons_[i]);
 	}
 	
-	// Create tooltip control (raw Win32, no commctrl.h types needed).
-	// Register common control classes first (tooltips_class32 etc).
-	HMODULE hCommCtrl = LoadLibraryW(L"comctl32.dll");
-	if (hCommCtrl)
+	Layout();
+}
+
+
+void Toolbar::UpdateTooltip()
+{
+	// Get cursor position in parent (main window) client coords.
+	POINT pt {};
+	GetCursorPos(&pt);
+	ScreenToClient(parent_, &pt);
+	
+	// Find which button the cursor is over.
+	int overBtn = -1;
+	for (int i = 0; i < buttons_.GetNumElements(); i++)
 	{
-		typedef BOOL (WINAPI *InitCommonControlsFunc)(void);
-		auto pInit = reinterpret_cast<InitCommonControlsFunc>(GetProcAddress(hCommCtrl, "InitCommonControls"));
-		if (pInit) pInit();
+		if (!buttons_[i].hWnd) continue;
+		RECT rc {};
+		GetWindowRect(buttons_[i].hWnd, &rc);
+		POINT tl = { rc.left, rc.top };
+		POINT br = { rc.right, rc.bottom };
+		ScreenToClient(parent_, &tl);
+		ScreenToClient(parent_, &br);
+		rc.left = tl.x; rc.top = tl.y;
+		rc.right = br.x; rc.bottom = br.y;
+		if (PtInRect(&rc, pt)) { overBtn = i; break; }
 	}
-	hTooltip_ = CreateWindowExW(
-		0, L"tooltips_class32", nullptr,
-		0, 0, 0, 0, 0,
-		parent_, nullptr, hInst_, nullptr);
-	if (hTooltip_)
+	
+	if (overBtn == tipButtonIdx_)
 	{
-		for (int i = 0; i < buttons_.GetNumElements(); i++)
+		tipTicks_++;
+	}
+	else
+	{
+		tipButtonIdx_ = overBtn;
+		tipTicks_ = 0;
+		if (hTipPopup_) { DestroyWindow(hTipPopup_); hTipPopup_ = nullptr; }
+	}
+	
+	// Show tooltip after ~10 ticks (50ms each = 500ms hover).
+	if (overBtn >= 0 && tipTicks_ == 10 && !hTipPopup_)
+	{
+		ButtonDef const& btn = buttons_[overBtn];
+		tArray<char16_t> w = ToWide(btn.label);
+		hTipPopup_ = CreateWindowExW(
+			WS_EX_TOOLWINDOW | WS_EX_TOPMOST,
+			L"STATIC",
+			reinterpret_cast<LPCWSTR>(w.GetElements()),
+			WS_POPUP | SS_CENTER | SS_SIMPLE,
+			0, 0, 200, 24,
+			nullptr, nullptr, hInst_, nullptr);
+		if (hTipPopup_)
 		{
-			if (!buttons_[i].hWnd) continue;
-			tArray<char16_t> tip = ToWide(buttons_[i].label);
-			LPWSTR tipStr = reinterpret_cast<LPWSTR>(tip.GetElements());
-			// TOOLTEXT layout: hwnd, uFlags, uId, lpszText, hinst, lParam
-			struct ToolText { HWND hwnd; UINT uFlags; UINT uId; LPWSTR lpszText; HINSTANCE hinst; ULONG_PTR lParam; };
-			ToolText tt {};
-			tt.hwnd = buttons_[i].hWnd;
-			SendMessageW(hTooltip_, WM_USER + 53, 0, reinterpret_cast<LPARAM>(&tt)); // TTM_ADDTOOL
-			// TTM_SETTOOLTIPTEXT copies the string into the tooltip's internal buffer.
-			SendMessageW(hTooltip_, WM_USER + 13, (WPARAM)buttons_[i].hWnd, (LPARAM)tipStr);
+			RECT rc {};
+			GetWindowRect(btn.hWnd, &rc);
+			int x = (rc.left + rc.right) / 2 - 100;
+			int y = rc.bottom + 4;
+			SetWindowPos(hTipPopup_, HWND_TOP, x, y, 200, 24, SWP_NOZORDER | SWP_SHOWWINDOW);
 		}
 	}
 	
-	Layout();
+	// Hide if no longer hovering.
+	if (overBtn < 0 && hTipPopup_)
+	{
+		DestroyWindow(hTipPopup_);
+		hTipPopup_ = nullptr;
+	}
 }
 
 

@@ -43,6 +43,9 @@ public:
 
 	// Call from the parent's WndProc on WM_DRAWITEM.
 	bool OnDrawItem(LPDRAWITEMSTRUCT dis);
+	
+	// Call from the parent's WndProc on WM_TIMER (timer ID 99) for tooltip polling.
+	void UpdateTooltip();
 
 	int Count() const { return buttons_.GetNumElements(); }
 	ButtonDef const& At(int i) const { return buttons_[i]; }
@@ -59,11 +62,15 @@ private:
 
 	WinHwnd parent_ = nullptr;
 	WinHInstance hInst_ = nullptr;
-	WinHwnd hTooltip_ = nullptr;
 	int iconSize_ = 48;
 	int btnSize_ = 64;
 	int padding_ = 8;
 	tColour4b iconColor_ = tColour4b(220, 220, 220, 255);
 	COLORREF bgColor_ = RGB(30, 30, 30);
 	tArray<ButtonDef> buttons_;
+	
+	// Manual tooltip state
+	WinHwnd hTipPopup_ = nullptr;
+	int tipButtonIdx_ = -1;
+	unsigned tipTicks_ = 0;
 };
