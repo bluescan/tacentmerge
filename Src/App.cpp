@@ -198,7 +198,7 @@ bool App::Launch(AppConfig const& cfg)
 	hwnd_ = CreateWindowExW(
 		0,
 		reinterpret_cast<LPCWSTR>(L"TacMergeMain"),
-		reinterpret_cast<LPCWSTR>(L"TacentMerge"),
+		reinterpret_cast<LPCWSTR>(L"Tacent Merge"),
 		WS_OVERLAPPEDWINDOW,
 		x, y, W, H,
 		nullptr,
@@ -232,7 +232,7 @@ bool App::Launch(AppConfig const& cfg)
 	// Darken the title bar to match the theme.
 	Theme::ApplyWindowTheme(hwnd_, dark);
 	initialResult_ = view_->HasResult() ? view_->ResultText() : tString();
-	SetWindowTextW(hwnd_, L"TacentMerge");
+	SetWindowTextW(hwnd_, L"Tacent Merge");
 	view_->SetTopMargin(80);
 	view_->OnSize();
 	if (view_) view_->RefreshStrips();
