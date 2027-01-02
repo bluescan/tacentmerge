@@ -1,6 +1,10 @@
 ﻿#include "App.h"
 #include "Version.cmake.h"
 #include <windows.h>
+
+#ifndef IDI_TACENTMERGE
+#define IDI_TACENTMERGE 106
+#endif
 #include <Scintilla.h>
 #include <Foundation/tStandard.h>
 #include <System/tFile.h>
@@ -197,6 +201,15 @@ bool App::Launch(AppConfig const& cfg)
 	sHwnd = hwnd_;
 	bool dark = (themeMode_ == Theme::Dark);
 	Theme::ApplyTitleBar(hwnd_, dark);
+
+	// Set the program icon (loaded from the .rc resource).
+	HICON hIcon = LoadIconW(hInst_, MAKEINTRESOURCEW(IDI_TACENTMERGE));
+	HICON hIconSm = hIcon;
+	if (hIcon)
+	{
+		SetClassLongPtrW(hwnd_, GCLP_HICON, reinterpret_cast<LONG_PTR>(hIcon));
+		SetClassLongPtrW(hwnd_, GCLP_HICONSM, reinterpret_cast<LONG_PTR>(hIconSm));
+	}
 
 	view_ = new MergeView(hwnd_, cfg_.fontName, themeMode_,
 												cfg_.fileRemote, cfg_.textRemote,

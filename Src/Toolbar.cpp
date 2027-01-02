@@ -87,6 +87,7 @@ void Toolbar::Build()
 			hInst_, nullptr);
 		LoadIcon(buttons_[i]);
 	}
+	
 	Layout();
 }
 

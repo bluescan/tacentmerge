@@ -9,46 +9,29 @@
 // The version text is the last quoted literal in that string.
 
 #include "Version.cmake.h"
+#include <Foundation/tString.h>
+
 
 namespace MergeVersion
 {
 	int Major = 0;
 	int Minor = 0;
 	int Revision = 0;
+	bool Parsed = false;
 }
+
 
 MergeVersion::Parser::Parser(const char* verStr)
 {
-	// Locate the last quote (closing quote of the final literal).
-	const char* close = nullptr;
-	for (const char* p = verStr; *p; ++p)
-		if (*p == '"') close = p;
-	if (!close) return;
+	if (Parsed)
+		return;
 
-	// Scan back to the opening quote of the same literal.
-	const char* open = close;
-	while (open > verStr && *open != '"') --open;
-	if (open == close) return;
+	tList<tStringItem> components;
+	tStd::tExplode(components, tString(verStr), '.');
 
-	// Parse up to three dot-separated integers out of the literal.
-	int vals[3] = { 0, 0, 0 };
-	int idx = 0;
-	for (const char* p = open + 1; p < close && idx < 3; )
-	{
-		int val = 0;
-		bool any = false;
-		while (p < close && *p >= '0' && *p <= '9')
-		{
-			val = val * 10 + (*p - '0');
-			++p;
-			any = true;
-		}
-		if (any) vals[idx++] = val;
-		++p; // skip '.' or any other separator
-	}
-
-	Major = vals[0];
-	Minor = vals[1];
-	Revision = vals[2];
+	tStringItem* comp = components.First();		Major = comp->GetAsInt(10);
+	comp = comp->Next();							Minor = comp->GetAsInt(10);
+	comp = comp->Next();							Revision = comp->GetAsInt(10);
+	Parsed = true;
 }
 

@@ -77,6 +77,7 @@ add_executable(
 	Src/Toolbar.h
 	Src/Version.cmake.h
 	Src/Version.cpp
+	$<$<PLATFORM_ID:Windows>:${CMAKE_CURRENT_SOURCE_DIR}/Windows/TacentMerge.rc>
 )
 
 target_compile_definitions(

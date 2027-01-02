@@ -54,25 +54,35 @@ namespace
 		return buf;
 	}
 
-	void UsageBox()
+		void UsageConsole()
 	{
-		tString usage;
-		using namespace tCmdLine;
-		tStringUsage(usage,
-								 reinterpret_cast<const char8_t*>("Tristan Grimmer"),
-								 reinterpret_cast<const char8_t*>("An open-source 2- and 3-way merge utility."),
-								 MergeVersion::Major, MergeVersion::Minor, MergeVersion::Revision);
-		tArray<char16_t> w = ToWide(usage);
-		MessageBoxW(nullptr, reinterpret_cast<LPCWSTR>(w.GetElements()), L"TacentMerge", MB_ICONINFORMATION);
+		printf("TacentMerge %d.%d.%d\n", MergeVersion::Major, MergeVersion::Minor, MergeVersion::Revision);
+		printf("An open-source 2- and 3-way merge utility.\n\n");
+		printf("Usage:\n");
+		printf("  tacentmerge <fileLocal>\n");
+		printf("  tacentmerge <fileRemote> <fileLocal>\n");
+		printf("  tacentmerge <fileRemote> <fileCommon> <fileLocal>\n\n");
+		printf("Options:\n");
+		printf("  -r, --resultpanel          2-way: show an editable middle result panel.\n");
+		printf("                             3-way: the middle flips between the common base\n");
+		printf("                             and the current (editable) merge result.\n");
+		printf("  -o, --outputresult <file>  Write the result to <file> on commit instead of\n");
+		printf("                             fileLocal (all inputs are left unmodified).\n");
+		printf("  -f, --font <name>          Use an installed monospaced font (default ProggyVector).\n");
+		printf("  -t, --theme <light|dark>   Colour theme (default dark).\n");
+		printf("  -h, --help                 Show this help.\n");
 	}
+
 
 	void FailBox(tString const& msg)
 	{
-		tArray<char16_t> w = ToWide(msg);
-		MessageBoxW(nullptr, reinterpret_cast<LPCWSTR>(w.GetElements()), L"TacentMerge", MB_ICONERROR);
+		tString m = msg;
+		m.Append("\n\nType 'tacentmerge --help' for full usage.");
+		tArray<char16_t> w = ToWide(m);
+		MessageBoxW(nullptr, reinterpret_cast<LPCWSTR>(w.GetElements()), L"TacentMerge", MB_ICONERROR | MB_OK);
 	}
 
-	void LoadBundledFont()
+void LoadBundledFont()
 	{
 		// The default font ships in Assets/ next to the executable; register it
 		// for this process so Scintilla can use it by name even if it is not
@@ -97,7 +107,10 @@ int wmain(int argc, wchar_t** argv)
 
 	if (help)
 	{
-		UsageBox();
+		AllocConsole();
+		freopen("CONOUT$", "w", stdout);
+		UsageConsole();
+		FreeConsole();
 		return 0;
 	}
 
@@ -118,7 +131,7 @@ int wmain(int argc, wchar_t** argv)
 
 	if (numFiles == 0)
 	{
-		UsageBox();
+		FailBox("No input files specified.");
 		return 1;
 	}
 	if (numFiles > 3)
